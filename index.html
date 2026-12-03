@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>図面変更箇所 雲マーク記入ツール v2</title>
+<style>
+  :root{--ink:#1d2a35;--sub:#5b6b78;--line:#d9e0e6;--bg:#f5f7f9;--acc:#c8102e;--acc2:#0b5cad;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;color:var(--ink);background:var(--bg)}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:16px 28px}
+  header h1{margin:0;font-size:20px}
+  header p{margin:4px 0 0;color:var(--sub);font-size:13px}
+  main{max-width:1280px;margin:0 auto;padding:20px 28px 60px}
+  .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+  .drop{background:#fff;border:2px dashed var(--line);border-radius:10px;padding:14px 16px;min-height:130px;cursor:pointer}
+  .drop:hover,.drop.over{border-color:var(--acc2);background:#f3f8fd}
+  .drop h2{margin:0 0 4px;font-size:14px}
+  .drop .hint{color:var(--sub);font-size:11.5px;line-height:1.5}
+  .drop ul{margin:8px 0 0;padding-left:18px;font-size:12.5px}
+  .drop li{margin:2px 0}
+  .drop li span{vertical-align:middle}
+  button.del{margin-left:6px;padding:0 7px;font-size:13px;line-height:18px;border-radius:9px;background:#fde8ea;color:var(--acc);border:1px solid #f3b6bf;cursor:pointer;vertical-align:middle}
+  button.del:hover{background:var(--acc);color:#fff}
+  .opt{font-weight:400;color:var(--sub);font-size:12px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-top:14px}
+  .card h3{margin:0 0 10px;font-size:15px}
+  .settings{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 14px;font-size:12px}
+  .settings label{display:flex;flex-direction:column;gap:3px;color:var(--sub)}
+  .settings input,.settings select{font:inherit;font-size:13px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;color:var(--ink)}
+  .settings .wide{grid-column:span 2}
+  .chk{flex-direction:row!important;align-items:center;gap:6px!important}
+  .bar{display:flex;gap:10px;align-items:center;margin:14px 0;flex-wrap:wrap}
+  button{font:inherit;font-size:13.5px;border:0;border-radius:8px;padding:9px 18px;cursor:pointer}
+  .pri{background:var(--acc);color:#fff;font-weight:600}
+  .sec{background:var(--acc2);color:#fff;font-weight:600}
+  button:disabled{background:#b9c2ca!important;cursor:default}
+  .ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+  progress{flex:1;min-width:200px;height:10px;accent-color:var(--acc2)}
+  #status{font-size:13px;color:var(--sub);min-height:18px}
+  .dl a{display:inline-block;margin:4px 8px 4px 0;padding:8px 14px;background:var(--acc2);color:#fff;border-radius:7px;text-decoration:none;font-size:13px}
+  .dl a.sum{background:var(--acc)} .dl a.csv{background:#2f7d4f}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+  th{background:#f0f3f6;position:sticky;top:0;z-index:1}
+  .tblwrap{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+  td select{font:inherit;font-size:11.5px;max-width:230px}
+  td textarea{font:inherit;font-size:11.5px;width:100%;min-width:220px;min-height:26px;resize:vertical}
+  .kpi{display:flex;gap:10px;flex-wrap:wrap}
+  .kpi div{background:var(--bg);border-radius:8px;padding:8px 14px;font-size:12px;color:var(--sub)}
+  .kpi b{display:block;font-size:20px;color:var(--ink)}
+  .note{font-size:12px;color:var(--sub);line-height:1.7}
+  .tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;background:#eef1f4;white-space:nowrap}
+  .t-ok{background:#e7f4ec;color:#2f7d4f} .t-name{background:#fff4dc;color:#8a5a00} .t-man{background:#e5f0fb;color:var(--acc2)}
+  .t-new{background:#e5f0fb;color:var(--acc2)} .t-chk{background:#fde8ea;color:var(--acc)}
+  details summary{cursor:pointer;font-size:13px;color:var(--sub)}
+  #log{font:11px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;max-height:180px;overflow:auto;color:var(--sub)}
+  textarea.big{width:100%;min-height:70px;font:inherit;font-size:12.5px;padding:6px;border:1px solid var(--line);border-radius:6px}
+  .steps{font-size:12px;color:var(--sub);margin-bottom:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>図面変更箇所 雲マーク記入ツール <span style="font-size:13px;color:var(--sub)">v2</span></h1>
+  <p>旧図（見積図など）と新図（契約図など）のPDFを比較し、新図に赤の雲マークと変更要点を記入します。修正図を入れると、各変更が修正図で既に示されていたかも判定します。処理はすべてこのPC内で行い、図面は外部に送信されません。</p>
+</header>
+<main>
+  <div class="grid">
+    <div class="drop" id="drop_old"><h2>① 旧図 PDF（見積図など）</h2><div class="hint">複数選択可（ファイル名順に連結）。間違えたファイルは × で外せます</div><ul id="list_old"></ul><input type="file" id="file_old" accept="application/pdf" multiple hidden></div>
+    <div class="drop" id="drop_rev"><h2>② 修正図 PDF <span class="opt">（任意・複数可）</span></h2><div class="hint">見積後に受け取った修正図。A4縮小・スキャン・赤い雲付きでも可。対象図面は画像の類似度で自動推定します</div><ul id="list_rev"></ul><input type="file" id="file_rev" accept="application/pdf" multiple hidden></div>
+    <div class="drop" id="drop_new"><h2>③ 新図 PDF（契約図など）</h2><div class="hint">雲マークはこちらに記入。出力も同じ分冊単位です</div><ul id="list_new"></ul><input type="file" id="file_new" accept="application/pdf" multiple hidden></div>
+  </div>
+
+  <div class="card">
+    <h3>設定</h3>
+    <div class="settings">
+      <label class="wide">工事名（空欄なら図枠から自動）<input id="s_proj"></label>
+      <label>図面種別<input id="s_kind" placeholder="例：意匠図"></label>
+      <label>作成日<input id="s_date"></label>
+      <label>旧図の呼び名<input id="s_oldName" value="見積図"></label>
+      <label>旧図の日付<input id="s_oldDate" placeholder="例：2026.06.29（空欄なら自動）"></label>
+      <label>修正図の呼び名<input id="s_revName" value="修正図"></label>
+      <label>修正図の日付<input id="s_revDate" placeholder="例：7/29"></label>
+      <label>新図の呼び名<input id="s_newName" value="契約図"></label>
+      <label>新図の日付<input id="s_newDate" placeholder="例：2026.11.18（空欄なら自動）"></label>
+      <label>全面改訂とみなす雲の面積割合<select id="s_fullTh"><option value="0.30" selected>30%（標準）</option><option value="0.45">45%</option><option value="0.60">60%</option><option value="9">判定しない</option></select></label>
+      <label>微小な図形差の感度<select id="s_sens"><option value="45" selected>標準</option><option value="15">高（小さな削除も拾う）</option><option value="120">低</option></select></label>
+      <label class="chk"><input type="checkbox" id="s_fullClouds"> 全面改訂でも個別の雲を付ける</label>
+      <label class="chk"><input type="checkbox" id="s_appendix" checked> 要約に照合一覧（付録）を付ける</label>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button class="pri" id="btnAll" disabled>比較して出力（要約＋比較結果図面）</button>
+    <span style="color:var(--line)">｜</span>
+    <span style="font-size:12px;color:var(--sub)">照合・注記を確認する場合：</span>
+    <button class="sec" id="btnMatch" disabled>1. 読み込み・照合</button>
+    <button class="sec" id="btnRun" disabled>2. 比較して記入</button>
+    <button class="ghost" id="btnSave" disabled>照合・注記を保存</button>
+    <button class="ghost" id="btnLoad">保存データを読込</button><input type="file" id="file_json" accept=".json,application/json" hidden>
+    <button class="ghost" id="btnClear">クリア</button>
+    <progress id="prog" value="0" max="1"></progress>
+  </div>
+  <div id="status"></div>
+
+  <div class="card" id="matchCard" style="display:none">
+    <h3>図面一覧（照合・修正図・手入力注記）</h3>
+    <div class="steps">対応する旧図・修正図が違う場合はプルダウンで変更してください。目視で確認した要点は「手入力注記」に入力すると、その図面の空いている場所に赤で記入されます（複数行可）。</div>
+    <div class="kpi" id="matchKpi"></div>
+    <div class="tblwrap" style="margin-top:10px"><table id="matchTbl"></table></div>
+    <div class="settings" style="margin-top:12px;grid-template-columns:1fr 1fr">
+      <label>要約：主な変更点（空欄なら省略）<textarea class="big" id="s_main"></textarea><button class="ghost" id="btnQuote" style="margin-top:4px;align-self:flex-start;padding:5px 12px">手入力注記から引用</button></label>
+      <label>要約：確認していただきたい点（自動の項目に追加）<textarea class="big" id="s_check"></textarea></label>
+    </div>
+  </div>
+  <div id="result"></div>
+
+  <div class="card">
+    <h3>使い方・注意</h3>
+    <div class="note">
+      0. 旧図・新図（必要なら修正図）を入れて「比較して出力」を押すと、完了後に要約PDFと比較結果図面（雲マーク記入済みの新図）のボタンが下に表示されます。必要なものを選んでダウンロードしてください。照合や手入力注記を確認したい場合は、下の1・2の手順で進めます。<br>
+      1. 「1. 読み込み・照合」を押します。図面番号は接頭辞（DS / DSD / D など）を含めて完全一致で照合し、番号が読めない場合は図面名で照合します。<br>
+      2. 図面一覧で対応・注記を確認し、「2. 比較して記入」を押します（250枚程度で数分）。照合・注記は「保存」でファイルに残せ、次回「読込」で再入力不要です。<br>
+      3. 出力：先頭に要約ページ（集計・記入の見方・図面別一覧）を付けた新図PDF（分冊ごと）、要約だけのPDF、変更点一覧CSV。<br>
+      4. ラベル：「変更: 旧→新」「追記」「削除」「移動」「図形・線の…」。修正図がある図面は【修正図で既出】【新図で新規】を付けます（スキャン画像に基づく目安）。<br>
+      5. 表の文字が図形化された図面や配置ごと変わった図面は自動で内容を読めません。手入力注記を使ってください。最終判断は必ず図面で確認してください。
+    </div>
+    <details><summary>処理ログ</summary><div id="log"></div></details>
+  </div>
+</main>
+
+<script type="module">
+import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+import { PDFDocument, degrees, rgb } from 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.esm.min.js';
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+const CMAP='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/cmaps/';
+const SFONT='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/standard_fonts/';
+
+const DPI=100, SC=DPI/72, TILE=96, TOL=1;
+const RED_CSS='#e00000';
+const $=id=>document.getElementById(id);
+const S={old:[],rev:[],new:[]};
+let M=null;
+const log=(...a)=>{$('log').textContent+=a.join(' ')+'\n';};
+const status=t=>{$('status').textContent=t;};
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const natsort=(a,b)=>a.name.localeCompare(b.name,'ja',{numeric:true});
+const VOL=i=>'①②③④⑤⑥⑦⑧⑨⑩'[i]||`(${i+1})`;
+const today=()=>{const d=new Date();return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`;};
+$('s_date').value=today();
+
+/* ===== UI ===== */
+for(const k of ['old','rev','new']){
+  const d=$('drop_'+k),f=$('file_'+k);
+  d.onclick=e=>{if(e.target.tagName!=='INPUT'&&!e.target.classList.contains('del'))f.click();};
+  f.onchange=()=>{addFiles(k,[...f.files]);f.value='';};
+  d.ondragover=e=>{e.preventDefault();d.classList.add('over');};
+  d.ondragleave=()=>d.classList.remove('over');
+  d.ondrop=e=>{e.preventDefault();d.classList.remove('over');addFiles(k,[...e.dataTransfer.files].filter(x=>/\.pdf$/i.test(x.name)));};
+}
+function addFiles(k,files){S[k]=[...S[k],...files].sort(natsort);M=null;$('matchCard').style.display='none';refresh();}
+function refresh(){
+  for(const k of ['old','rev','new']){
+    $('list_'+k).innerHTML=S[k].map((f,i)=>`<li><span>${esc(f.name)}</span><button class="del" data-k="${k}" data-i="${i}" title="このファイルを外す">×</button></li>`).join('');
+  }
+  document.querySelectorAll('button.del').forEach(b=>b.onclick=e=>{e.stopPropagation();const k=b.dataset.k,i=+b.dataset.i;S[k].splice(i,1);M=null;$('matchCard').style.display='none';$('result').innerHTML='';status('');refresh();});
+  $('btnMatch').disabled=!(S.old.length&&S.new.length);$('btnAll').disabled=$('btnMatch').disabled;
+  $('btnRun').disabled=!M; $('btnSave').disabled=!M;
+}
+$('btnClear').onclick=()=>{S.old=[];S.rev=[];S.new=[];M=null;$('matchCard').style.display='none';$('result').innerHTML='';status('');$('prog').value=0;refresh();};
+$('btnMatch').onclick=()=>guard(doMatch);
+$('btnAll').onclick=()=>guard(async()=>{await doMatch();await doRun();});
+$('btnRun').onclick=()=>guard(doRun);
+$('btnSave').onclick=saveJson;
+$('btnLoad').onclick=()=>$('file_json').click();
+$('file_json').onchange=async()=>{const f=$('file_json').files[0];$('file_json').value='';if(!f)return;try{LOADED=JSON.parse(await f.text());applyLoaded();status('保存データを読み込みました'+(M?'。':'（照合後に反映されます）。'));}catch(e){status('読込エラー: '+e.message);}};
+$('btnQuote').onclick=()=>{if(!M)return;const t=M.n.filter(p=>p.note.trim()).map(p=>`・${p.no||''} ${p.name||''}：${p.note.trim().replace(/\n+/g,' / ')}`).join('\n');$('s_main').value=($('s_main').value?$('s_main').value+'\n':'')+t;};
+async function guard(fn){for(const b of ['btnMatch','btnRun','btnAll'])$(b).disabled=true;try{await fn();}catch(e){console.error(e);status('エラー: '+e.message);log(e.stack||e);}finally{refresh();}}
+let LOADED=null;
+const SETKEYS=['s_proj','s_kind','s_oldName','s_oldDate','s_revName','s_revDate','s_newName','s_newDate','s_fullTh','s_sens','s_main','s_check'];
+function saveJson(){
+  if(!M)return;
+  const rows={};
+  M.n.forEach(p=>{rows[p.key]={old:p.pair>=0?M.o[p.pair].key:null,manual:p.how==='手動',rev:p.rev>=0?M.r[p.rev].key:null,note:p.note};});
+  const st={};SETKEYS.forEach(k=>st[k]=$(k).value);st.s_fullClouds=$('s_fullClouds').checked;
+  const blob=new Blob([JSON.stringify({app:'zumen-kumo-marker',version:2,saved:new Date().toISOString(),settings:st,rows},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`照合・注記_${($('s_proj').value||M.proj||'図面').slice(0,20)}.json`;a.click();
+}
+function applyLoaded(){
+  if(!LOADED)return;
+  const st=LOADED.settings||{};SETKEYS.forEach(k=>{if(st[k]!=null)$(k).value=st[k];});if(st.s_fullClouds!=null)$('s_fullClouds').checked=st.s_fullClouds;
+  if(!M)return;
+  const oIdx=new Map(M.o.map((p,i)=>[p.key,i])),rIdx=new Map(M.r.map((p,i)=>[p.key,i]));
+  for(const p of M.n){const r=LOADED.rows?.[p.key];if(!r)continue;
+    if(r.note!=null)p.note=r.note;
+    if(r.manual){p.pair=r.old!=null&&oIdx.has(r.old)?oIdx.get(r.old):-1;p.how='手動';}
+    if(r.rev!==undefined){p.rev=r.rev!=null&&rIdx.has(r.rev)?rIdx.get(r.rev):-1;}
+  }
+  renderMatch();
+}
+function autosave(){try{if(!M)return;const k='zkm_notes';const all=JSON.parse(localStorage.getItem(k)||'{}');M.n.forEach(p=>{if(p.note.trim())all[p.key]=p.note;else delete all[p.key];});localStorage.setItem(k,JSON.stringify(all));}catch(e){}}
+function autoload(){try{const all=JSON.parse(localStorage.getItem('zkm_notes')||'{}');M.n.forEach(p=>{if(!p.note&&all[p.key])p.note=all[p.key];});}catch(e){}}
+
+/* ===== PDF reading ===== */
+async function openAll(files){const out=[];for(const f of files){const buf=await f.arrayBuffer();const doc=await pdfjsLib.getDocument({data:buf.slice(0),cMapUrl:CMAP,cMapPacked:true,standardFontDataUrl:SFONT}).promise;out.push({file:f,buf,doc});}return out;}
+async function renderGray(page,scale){
+  const vp=page.getViewport({scale});const w=Math.floor(vp.width),h=Math.floor(vp.height);
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const ctx=cv.getContext('2d',{willReadFrequently:true});
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);await page.render({canvasContext:ctx,viewport:vp}).promise;
+  const d=ctx.getImageData(0,0,w,h).data;cv.width=cv.height=0;return {d,w,h,vp};
+}
+function binFrom(d,w,h,thr=200,removeRed=false){
+  const b=new Uint8Array(w*h),red=removeRed?new Uint8Array(w*h):null;
+  for(let i=0,j=0;j<b.length;i+=4,j++){const r=d[i],g=d[i+1],bl=d[i+2];
+    if(removeRed&&r>140&&r-g>60&&r-bl>60){red[j]=1;continue;}
+    const gr=(r*299+g*587+bl*114)/1000;b[j]=gr<thr?1:0;}
+  return {b,red};
+}
+async function renderBin(page){const {d,w,h,vp}=await renderGray(page,SC);return {b:binFrom(d,w,h).b,w,h,vp};}
+function okchar(ch){const o=ch.codePointAt(0);return (o>=0x20&&o<0x7f)||(o>=0xb0&&o<=0xff)||(o>=0x391&&o<=0x3c9)||(o>=0x2000&&o<=0x27bf)||(o>=0x2460&&o<=0x24ff)||(o>=0x3000&&o<=0x30ff)||(o>=0x3200&&o<=0x33ff)||(o>=0x4e00&&o<=0x9fff)||(o>=0xff00&&o<=0xffef)||o===0xd7;}
+async function pageText(page,vp){
+  const tc=await page.getTextContent();const items=[];
+  for(const it of tc.items){const s=(it.str||'').trim();if(!s)continue;if(![...s].every(okchar))continue;
+    const t=pdfjsLib.Util.transform(vp.transform,it.transform);const L=Math.hypot(t[0],t[1])||1,ux=t[0]/L,uy=t[1]/L,w=(it.width||0)*SC;
+    const px=[t[4],t[4]+ux*w,t[4]+t[2],t[4]+ux*w+t[2]],py=[t[5],t[5]+uy*w,t[5]+t[3],t[5]+uy*w+t[3]];
+    items.push([Math.min(...px)/SC,Math.min(...py)/SC,Math.max(...px)/SC,Math.max(...py)/SC,s]);}
+  return joinLines(items);
+}
+function joinLines(ws){
+  ws.sort((a,b)=>Math.round(a[1])-Math.round(b[1])||a[0]-b[0]);const out=[];
+  for(const w of ws){const o=out[out.length-1];
+    if(o){const h=w[3]-w[1];if(Math.abs(o[1]-w[1])<1&&Math.abs(o[3]-w[3])<1&&w[0]-o[2]>=-0.5&&w[0]-o[2]<Math.max(1.5,h*0.6)){out[out.length-1]=[o[0],o[1],w[2],w[3],o[4]+w[4]];continue;}}
+    out.push(w.slice());}
+  return out;
+}
+function labelBox(lines,label,W,H,dx,dy){
+  const lab=lines.filter(l=>l[4].replace(/\s/g,'').startsWith(label)&&l[0]>W*0.5&&l[1]>H*0.72);
+  if(!lab.length)return null;const l=lab.reduce((a,b)=>b[1]>a[1]?b:a);
+  return {l,sel:lines.filter(w=>w!==l&&w[0]>l[0]-3&&w[0]<l[0]+dx&&w[1]>l[1]-1&&w[1]<l[3]+dy).sort((a,b)=>a[0]-b[0])};
+}
+function normNo(s){
+  s=(s||'').normalize('NFKC').toUpperCase().replace(/\s/g,'').replace(/[‐‑‒–—―−ー－]/g,'-').replace(/-+/g,'-');
+  const m=s.match(/([A-Z]{1,4})-?(\d{1,3})([A-Z]?)(?!\d)/);
+  return m?`${m[1]}-${parseInt(m[2],10)}${m[3]}`:'';
+}
+function drawingNo(lines,W,H){
+  const r=labelBox(lines,'図面番号',W,H,60,16);if(!r)return '';
+  const its=r.sel.filter(w=>w[1]>r.l[1]&&w[1]<r.l[3]+9&&!/^(年月日|区分|縮尺)/.test(w[4]));
+  let raw='',prevX2=-1e9;
+  for(const w of its){ if(w[0]<prevX2-0.5) raw=raw.replace(/[\s\-‐－ー]+$/,''); raw+=w[4]; prevX2=w[2]; }
+  return normNo(raw);
+}
+function drawingName(lines,W,H){
+  const r=labelBox(lines,'図面名',W,H,170,16);if(!r)return '';
+  return r.sel.filter(w=>w[1]>r.l[1]&&w[1]<r.l[3]+9&&!/^(縮尺|年月日)/.test(w[4])).map(w=>w[4]).join('').replace(/^縮尺/,'').replace(/^[\d\s/:：]+/,'').replace(/年(月日|度|月).*$/,'').trim();
+}
+const normName=s=>(s||'').normalize('NFKC').replace(/[\s　・･\-－ー]/g,'');
+function scaleText(lines,W,H){
+  const r=labelBox(lines,'縮尺',W,H,90,14);if(!r)return '';
+  const s=r.sel.map(w=>w[4]).join(' ').normalize('NFKC');let m=s.match(/1\s*\/\s*(\d{1,4})/);if(m)return `1/${m[1]}`;
+  m=s.match(/A\d\s*:?\s*(\d{2,4})/);if(m)return `1/${m[1]}`;
+  const nums=r.sel.filter(w=>/^\d{2,4}$/.test(w[4].trim())).map(w=>w[4].trim());return nums.length===1?`1/${nums[0]}`:'';
+}
+function projName(lines,W,H){const r=labelBox(lines,'工事名',W,H,260,16);if(!r)return '';return r.sel.filter(w=>w[1]>r.l[1]&&w[1]<r.l[3]+14&&!/^(縮尺|年月日)/.test(w[4])).map(w=>w[4]).join('').replace(/縮尺.*$/,'').trim();}
+function dateText(lines,W,H){
+  const s=lines.filter(l=>l[0]>W*0.5&&l[1]>H*0.85).map(l=>l[4].normalize('NFKC')).join(' ');
+  const m=s.match(/20\d\d\s*[年.\/]\s*\d{1,2}(\s*[月.\/]\s*\d{1,2})?/);return m?m[0].replace(/\s/g,''):'';
+}
+
+/* ===== thumbnails (rev ↔ old) ===== */
+const TW=160,TH=113;
+function thumbFromRGBA(d,w,h,removeRed){
+  const t=new Float32Array(TW*TH),c=new Float32Array(TW*TH);
+  for(let y=0;y<h;y++){const ty=Math.min(TH-1,(y*TH/h)|0);for(let x=0;x<w;x++){const i=(y*w+x)*4;const r=d[i],g=d[i+1],b=d[i+2];
+    let ink=0;if(!(removeRed&&r>140&&r-g>60&&r-b>60)){const gr=(r*299+g*587+b*114)/1000;ink=Math.max(0,(235-gr)/235);}
+    const k=ty*TW+Math.min(TW-1,(x*TW/w)|0);t[k]+=ink;c[k]++;}}
+  let m=0;for(let k=0;k<t.length;k++){t[k]/=c[k]||1;m+=t[k];}m/=t.length;let s=0;for(let k=0;k<t.length;k++){t[k]-=m;s+=t[k]*t[k];}s=Math.sqrt(s)||1;for(let k=0;k<t.length;k++)t[k]/=s;
+  return t;
+}
+function blurThumb(t){const o=new Float32Array(t.length);for(let y=0;y<TH;y++)for(let x=0;x<TW;x++){let s=0,n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=TW||Y>=TH)continue;s+=t[Y*TW+X];n++;}o[y*TW+x]=s/n;}return o;}
+const ncc=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s;};
+
+/* ===== STEP 1: match ===== */
+async function doMatch(){
+  $('result').innerHTML='';$('log').textContent='';
+  status('PDFを読み込み中…');
+  const O=await openAll(S.old),R=await openAll(S.rev),N=await openAll(S.new);
+  const o=[],r=[],n=[];
+  O.forEach((f,fi)=>{for(let i=1;i<=f.doc.numPages;i++)o.push({fi,i});});
+  R.forEach((f,fi)=>{for(let i=1;i<=f.doc.numPages;i++)r.push({fi,i});});
+  N.forEach((f,fi)=>{for(let i=1;i<=f.doc.numPages;i++)n.push({fi,i});});
+  const total=o.length+n.length+r.length*2+(r.length?o.length:0);let done=0;const prog=()=>$('prog').value=done/total;
+  status('図面番号・図面名を読み取り中…');
+  for(const [arr,src] of [[o,O],[n,N]]){
+    for(const p of arr){const pg=await src[p.fi].doc.getPage(p.i);const vp=pg.getViewport({scale:SC});
+      p.W=vp.width/SC;p.H=vp.height/SC;p.text=await pageText(pg,vp);p.no=drawingNo(p.text,p.W,p.H);p.name=drawingName(p.text,p.W,p.H);p.scale=scaleText(p.text,p.W,p.H);
+      p.key=p.no||`${src[p.fi].file.name}#${p.i}`;pg.cleanup();done++;prog();}
+    await tick();
+  }
+  const byNo=new Map();o.forEach((p,k)=>{if(p.no){if(!byNo.has(p.no))byNo.set(p.no,[]);byNo.get(p.no).push(k);}});
+  const used=new Set();
+  for(const p of n){p.pair=-1;p.how='';p.note='';p.rev=-1;
+    if(p.no&&byNo.has(p.no)){const c=byNo.get(p.no).filter(k=>!used.has(k));const k=c.length>1?(c.find(k=>o[k].fi===p.fi)??c[0]):c[0];if(k!==undefined){p.pair=k;p.how='番号';used.add(k);}}}
+  const nNos=new Set(n.map(p=>p.no).filter(Boolean));
+  const byName=new Map();o.forEach((q,k)=>{const nm=normName(q.name);if(nm){if(!byName.has(nm))byName.set(nm,[]);byName.get(nm).push(k);}});
+  for(const p of n){if(p.pair>=0)continue;const nm=normName(p.name);
+    const c=(byName.get(nm)||[]).filter(k=>!used.has(k)&&!(o[k].no&&nNos.has(o[k].no)));
+    if(nm&&c.length===1){p.pair=c[0];p.how='名称';used.add(c[0]);continue;}
+    // name containment (e.g. duplicated/garbled title text on one side)
+    if(nm.length>=4){const c2=o.map((q,k)=>k).filter(k=>!used.has(k)&&!(o[k].no&&nNos.has(o[k].no))&&normName(o[k].name).length>=4&&(normName(o[k].name).includes(nm)||nm.includes(normName(o[k].name))));
+      if(c2.length===1){p.pair=c2[0];p.how='名称';used.add(c2[0]);continue;}}
+    p.how=p.no?'新規':'要確認';}
+  // pages whose number and name are both unreadable: match by image similarity among unmatched old pages
+  const unk=n.filter(p=>p.how==='要確認');
+  if(unk.length){
+    status('番号が読めない図面を画像で照合中…');
+    const cand=o.map((q,k)=>k).filter(k=>!used.has(k)&&!(o[k].no&&nNos.has(o[k].no)));
+    const th=async(src,p)=>{const pg=await src[p.fi].doc.getPage(p.i);const vp0=pg.getViewport({scale:1});const {d,w,h}=await renderGray(pg,TW*4/vp0.width);pg.cleanup();return blurThumb(thumbFromRGBA(d,w,h,false));};
+    for(const k of cand)if(!o[k].thumb)o[k].thumb=await th(O,o[k]);
+    for(const p of unk){p.thumb=await th(N,p);let best=-1,bs=-2,sec=-2;for(const k of cand){if(used.has(k))continue;const v=ncc(p.thumb,o[k].thumb);if(v>bs){sec=bs;bs=v;best=k;}else if(v>sec)sec=v;}
+      log(`画像照合候補: ${p.key} → ${best>=0?(o[best].no||o[best].key):'-'} ${bs.toFixed(2)}（次点${sec.toFixed(2)}）`);
+      if(best>=0&&(bs>0.6||(bs>0.35&&bs-sec>0.08))){p.pair=best;p.how='画像';used.add(best);log(`画像で照合: ${p.key} → ${o[best].no||o[best].key}（類似度${bs.toFixed(2)}）`);}}
+  }
+  if(r.length){
+    status('修正図の対象図面を推定中…');
+    for(const p of o){const pg=await O[p.fi].doc.getPage(p.i);const vp0=pg.getViewport({scale:1});const {d,w,h}=await renderGray(pg,TW*4/vp0.width);p.thumb=blurThumb(thumbFromRGBA(d,w,h,false));pg.cleanup();done++;prog();}
+    for(const q of r){const pg=await R[q.fi].doc.getPage(q.i);const vp0=pg.getViewport({scale:1});
+      q.W=vp0.width;q.H=vp0.height;
+      try{const vps=pg.getViewport({scale:SC});q.text=await pageText(pg,vps);}catch(e){q.text=[];}
+      q.no=drawingNo(q.text,q.W,q.H);
+      const {d,w,h}=await renderGray(pg,TW*4/vp0.width);q.thumb=blurThumb(thumbFromRGBA(d,w,h,true));
+      let best=-1,bs=-2;
+      if(q.no){const k=o.findIndex(p=>p.no===q.no);if(k>=0){best=k;bs=1;}}
+      if(best<0){
+        const sc=o.map((p,k)=>[ncc(q.thumb,p.thumb),k]).sort((a,b)=>b[0]-a[0]).slice(0,4).filter(x=>x[0]>0.05);
+        // re-rank the top candidates by precise alignment quality
+        let bq=-1;
+        for(const [v,k] of sc){const op=await O[o[k].fi].doc.getPage(o[k].i);const ob=await renderBin(op);op.cleanup();
+          const al=await revAligned(pg,ob.w,ob.h,ob.b);const qq=al?al.q:0;log(`  候補 ${o[k].no||o[k].key} 類似度${v.toFixed(2)} 位置合わせ${qq.toFixed(2)}`);
+          if(qq>bq){bq=qq;best=k;bs=v;}}
+      }
+      q.target=best;q.score=bs;q.key=`${R[q.fi].file.name}#${q.i}`;pg.cleanup();done+=2;prog();
+      log(`修正図 ${q.key} → ${best>=0?(o[best].no||o[best].key):'?'} 類似度${bs.toFixed(2)}`);
+    }
+    for(const q of r){if(q.target<0)continue;const p=n.find(x=>x.pair===q.target);if(p&&p.rev<0)p.rev=r.indexOf(q);}
+  }
+  const first=n.find(p=>p.no)||n[0],ofirst=o.find(p=>p.no)||o[0];
+  M={O,R,N,o,r,n,proj:projName(first.text,first.W,first.H),newDate:dateText(first.text,first.W,first.H),oldDate:dateText(ofirst.text,ofirst.W,ofirst.H)};
+  if(!$('s_proj').value)$('s_proj').placeholder=M.proj||'';
+  if(!$('s_newDate').value)$('s_newDate').placeholder=M.newDate||'';
+  if(!$('s_oldDate').value)$('s_oldDate').placeholder=M.oldDate||'';
+  autoload();applyLoaded();renderMatch();
+  log(`旧図 ${o.length}枚 / 修正図 ${r.length}枚 / 新図 ${n.length}枚`);
+  status('照合しました。図面一覧を確認し、必要なら修正・注記を入力して「2. 比較して記入」を押してください。');$('prog').value=1;
+}
+function oLabel(k){const p=M.o[k];return `${VOL(p.fi)}-${p.i} ${p.no||'(番号なし)'} ${(p.name||'').slice(0,16)}`;}
+function renderMatch(){
+  if(!M)return;$('matchCard').style.display='';
+  const cnt=h=>M.n.filter(p=>p.how===h).length;
+  $('matchKpi').innerHTML=`<div><b>${cnt('番号')}</b>番号で一致</div><div><b>${cnt('名称')}</b>図面名で照合</div><div><b>${cnt('画像')}</b>画像で照合</div><div><b>${cnt('手動')}</b>手動指定</div><div><b>${cnt('新規')}</b>新規追加</div><div><b>${cnt('要確認')}</b>要確認</div><div><b>${M.n.filter(p=>p.rev>=0).length}</b>修正図あり</div><div><b>${M.o.filter((q,k)=>!M.n.some(p=>p.pair===k)).length}</b>旧図のみ</div>`;
+  const oOpts='<option value="-1">（対応なし＝新規）</option>'+M.o.map((p,k)=>`<option value="${k}">${esc(oLabel(k))}</option>`).join('');
+  const rOpts='<option value="-1">―</option>'+M.r.map((q,k)=>`<option value="${k}">${esc(q.key)}${q.target>=0?' → '+esc(M.o[q.target].no||''):''}</option>`).join('');
+  const tag=h=>`<span class="tag ${{'番号':'t-ok','名称':'t-name','画像':'t-name','手動':'t-man','新規':'t-new','要確認':'t-chk'}[h]||''}">${h}</span>`;
+  $('matchTbl').innerHTML=`<thead><tr><th>冊-頁</th><th>新図 番号</th><th>図面名</th><th>照合</th><th>対応する旧図</th>${M.r.length?'<th>修正図</th>':''}<th>手入力注記</th></tr></thead><tbody>`+
+    M.n.map((p,k)=>`<tr><td>${VOL(p.fi)}-${p.i}</td><td>${esc(p.no||'')}</td><td>${esc(p.name||'')}</td><td>${tag(p.how)}</td><td><select data-k="${k}" class="selO">${oOpts}</select></td>${M.r.length?`<td><select data-k="${k}" class="selR">${rOpts}</select></td>`:''}<td><textarea data-k="${k}" class="note" rows="1">${esc(p.note)}</textarea></td></tr>`).join('')+'</tbody>';
+  document.querySelectorAll('.selO').forEach(s=>{const p=M.n[+s.dataset.k];s.value=p.pair;s.onchange=()=>{p.pair=+s.value;p.how=p.pair<0?'新規':'手動';renderMatch();};});
+  document.querySelectorAll('.selR').forEach(s=>{const p=M.n[+s.dataset.k];s.value=p.rev;s.onchange=()=>{p.rev=+s.value;};});
+  document.querySelectorAll('textarea.note').forEach(t=>{t.oninput=()=>{M.n[+t.dataset.k].note=t.value;autosave();};});
+}
+
+/* ===== image diff ===== */
+function dilate(b,w,h,r){
+  if(r<=0)return b;const t=new Uint8Array(w*h),o=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){const row=y*w;let run=-1e9;for(let x=0;x<w;x++){if(b[row+x])run=x;t[row+x]=x-run<=r?1:0;}run=1e9;for(let x=w-1;x>=0;x--){if(b[row+x])run=x;if(run-x<=r)t[row+x]=1;}}
+  for(let x=0;x<w;x++){let run=-1e9;for(let y=0;y<h;y++){if(t[y*w+x])run=y;o[y*w+x]=y-run<=r?1:0;}run=1e9;for(let y=h-1;y>=0;y--){if(t[y*w+x])run=y;if(run-y<=r)o[y*w+x]=1;}}
+  return o;
+}
+function profilePeaks(pa,pb,maxLag,n){
+  const N=pa.length,ma=pa.reduce((s,v)=>s+v,0)/N,mb=pb.reduce((s,v)=>s+v,0)/N;const sc=[];
+  for(let lag=-maxLag;lag<=maxLag;lag++){let s=0;for(let i=0;i<N;i++){const j=i+lag;if(j<0||j>=N)continue;s+=(pa[i]-ma)*(pb[j]-mb);}sc.push([s,lag]);}
+  const peaks=[];for(let i=1;i<sc.length-1;i++)if(sc[i][0]>=sc[i-1][0]&&sc[i][0]>=sc[i+1][0]&&sc[i][0]>0)peaks.push(sc[i]);
+  peaks.sort((a,b)=>b[0]-a[0]);const out=[0];for(const p of peaks){if(out.length>=n)break;if(out.every(o=>Math.abs(o-p[1])>3))out.push(p[1]);}return out;
+}
+function shiftCands(A,B,w,h){
+  const ca=new Float64Array(w),cb=new Float64Array(w),ra=new Float64Array(h),rb=new Float64Array(h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(A[i]){ca[x]++;ra[y]++;}if(B[i]){cb[x]++;rb[y]++;}}
+  const xs=profilePeaks(ca,cb,260,3),ys=profilePeaks(ra,rb,260,3);const c=[];for(const dx of xs)for(const dy of ys)c.push([dx,dy]);return c;
+}
+function diffMasks(A,B,w,h){
+  const Ad=dilate(A,w,h,TOL),Bd=dilate(B,w,h,TOL);const cands=shiftCands(A,B,w,h);
+  const tw=Math.ceil(w/TILE),nt=tw*Math.ceil(h/TILE);const cnt=cands.map(()=>new Float64Array(nt));
+  cands.forEach(([dx,dy],ci)=>{const C=cnt[ci];for(let y=0;y<h;y++){const sy=y-dy,ty=(y/TILE|0)*tw;for(let x=0;x<w;x++){const sx=x-dx;let a=0,ad=0;if(sy>=0&&sy<h&&sx>=0&&sx<w){const k=sy*w+sx;a=A[k];ad=Ad[k];}const i=y*w+x;if((a&&!Bd[i])||(B[i]&&!ad))C[ty+(x/TILE|0)]++;}}});
+  const choice=new Int16Array(nt);for(let t=0;t<nt;t++){let bi=0,bv=cnt[0][t];for(let ci=1;ci<cands.length;ci++){if(cnt[ci][t]<bv*0.7){bv=cnt[ci][t];bi=ci;}}choice[t]=bi;}
+  const rem=new Uint8Array(w*h),add=new Uint8Array(w*h),Aal=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){const ty=(y/TILE|0)*tw;for(let x=0;x<w;x++){const [dx,dy]=cands[choice[ty+(x/TILE|0)]];const sy=y-dy,sx=x-dx;let a=0,ad=0;if(sy>=0&&sy<h&&sx>=0&&sx<w){const k=sy*w+sx;a=A[k];ad=Ad[k];}const i=y*w+x;Aal[i]=a;if(a&&!Bd[i])rem[i]=1;if(B[i]&&!ad)add[i]=1;}}
+  return {rem,add,Aal,shiftsPt:cands.map(([dx,dy])=>[dx/SC,dy/SC])};
+}
+function rawBoxes(rem,add,w,h,Wpt,Hpt){
+  const CS=4,gw=Math.ceil(w/CS),gh=Math.ceil(h/CS);const cr=new Int32Array(gw*gh),ca=new Int32Array(gw*gh);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(rem[i]||add[i]){const g=(y/CS|0)*gw+(x/CS|0);if(rem[i])cr[g]++;else ca[g]++;}}
+  const occ=new Uint8Array(gw*gh);for(let i=0;i<occ.length;i++)occ[i]=(cr[i]+ca[i])>0?1:0;const dil=dilate(occ,gw,gh,1);
+  const lab=new Int32Array(gw*gh).fill(-1),comps=[];
+  for(let s=0;s<dil.length;s++){if(!dil[s]||lab[s]>=0)continue;const id=comps.length,cells=[],st=[s];lab[s]=id;
+    while(st.length){const p=st.pop();if(occ[p])cells.push(p);const px=p%gw,py=(p/gw)|0;for(const [nx,ny] of [[px+1,py],[px-1,py],[px,py+1],[px,py-1]]){if(nx<0||ny<0||nx>=gw||ny>=gh)continue;const q=ny*gw+nx;if(dil[q]&&lab[q]<0){lab[q]=id;st.push(q);}}}
+    comps.push(cells);}
+  const G=Math.round(90*SC/CS),out=[];
+  for(const cells of comps){if(!cells.length)continue;let x0=1e9,y0=1e9,x1=-1,y1=-1;for(const p of cells){const x=p%gw,y=(p/gw)|0;x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+    const big=((x1-x0+1)*(y1-y0+1)*CS*CS)/(SC*SC)>Wpt*Hpt*0.04;const groups=new Map();
+    for(const p of cells){const x=p%gw,y=(p/gw)|0;const key=big?((((y-y0)/G)|0)+':'+(((x-x0)/G)|0)):'0';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(p);}
+    for(const g of groups.values()){let a=1e9,b=1e9,c=-1,d=-1,r=0,ad=0;for(const p of g){const x=p%gw,y=(p/gw)|0;a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y);r+=cr[p];ad+=ca[p];}out.push([a*CS/SC,b*CS/SC,(c+1)*CS/SC,(d+1)*CS/SC,r,ad]);}}
+  return out;
+}
+
+/* ===== text diff / regions ===== */
+const inside=(w,R)=>{const cx=(w[0]+w[2])/2,cy=(w[1]+w[3])/2;return cx>=R[0]&&cx<=R[2]&&cy>=R[1]&&cy<=R[3];};
+let IGN=new Set();
+function tdiff(E,C,R,sp){
+  const Ei=E.filter(w=>inside(w,R)),Ci=C.filter(w=>inside(w,R));const used=new Set(),rem=[];
+  for(const w of Ei){let hit=-1;for(let j=0;j<Ci.length;j++){const v=Ci[j];if(used.has(j)||v[4]!==w[4])continue;if(sp.some(([dx,dy])=>Math.abs(v[0]-w[0]-dx)<2.5&&Math.abs(v[1]-w[1]-dy)<2.5)){hit=j;break;}}if(hit<0)rem.push(w);else used.add(hit);}
+  let add=Ci.filter((v,j)=>!used.has(j));const at=add.map(v=>v[4]),rt=rem.map(v=>v[4]);
+  const rem2=rem.filter(w=>{const i=at.indexOf(w[4]);if(i>=0){at.splice(i,1);return false;}return true;});
+  add=add.filter(v=>{const i=rt.indexOf(v[4]);if(i>=0){rt.splice(i,1);return false;}return true;});
+  return [rem2.filter(w=>!IGN.has(w[4])),add.filter(w=>!IGN.has(w[4]))];
+}
+const area=b=>(b[2]-b[0])*(b[3]-b[1]);
+function merge(bx,gap,maxA){
+  bx=bx.map(b=>b.slice());let ch=true;
+  while(ch){ch=false;outer:for(let i=0;i<bx.length;i++)for(let j=i+1;j<bx.length;j++){const a=bx[i],b=bx[j];
+    if(a[0]-gap<=b[2]&&b[0]-gap<=a[2]&&a[1]-gap<=b[3]&&b[1]-gap<=a[3]){const nb=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3]),a[4]+b[4],a[5]+b[5]];
+      if(area(nb)>maxA&&area(nb)>Math.max(area(a),area(b))*1.05)continue;bx[i]=nb;bx.splice(j,1);ch=true;break outer;}}}
+  return bx;
+}
+function regions(raw,E,C,sp,W,H,opt){
+  const [trw,taw]=tdiff(E,C,[0,0,W,H-72],sp);
+  const nE=E.filter(w=>w[1]<H-72).length,nC=C.filter(w=>w[1]<H-72).length;
+  const healthy=Math.max(nE,nC)>0&&(trw.length+taw.length)/(nE+nC)<0.12&&Math.min(nE,nC)/Math.max(nE,nC)>0.9;
+  const near=(w,arr)=>arr.some(v=>v[4]===w[4]&&Math.abs(v[0]-w[0])<30&&Math.abs(v[1]-w[1])<30);
+  if(healthy)for(const w of trw.concat(taw)){if(near(w,trw.includes(w)?C:E))continue;raw=raw.concat([[w[0],w[1],w[2],w[3],0,0]]);}
+  if(!healthy){E=[];C=[];}
+  const keep=[];
+  for(const b of raw){const bw=b[2]-b[0],bh=b[3]-b[1],px=b[4]+b[5];
+    if(b[1]>H-72)continue;
+    if((b[0]>W-28||b[2]<28||b[3]<28)&&px<=2000)continue;
+    if(Math.max(bw,bh)>25*Math.max(Math.min(bw,bh),0.5)&&Math.min(bw,bh)<3&&(b[0]>W-40||b[2]<40||b[1]<40||b[3]>H-110))continue;
+    const [rw,aw]=tdiff(E,C,[b[0]-2,b[1]-2,b[2]+2,b[3]+2],sp);
+    if(rw.length||aw.length){keep.push(b);continue;}
+    if(opt.textOnly)continue;
+    if((px>=opt.minPx&&Math.min(bw,bh)>=2.5)||px>=Math.max(150,opt.minPx*3))keep.push(b);}
+  const maxA=W*H*0.03;let boxes=merge(keep,10,maxA);
+  for(const g of [20,30,45]){if(boxes.length<=35)break;boxes=merge(boxes,g,maxA);}
+  const out=boxes.map(b=>{const [rw,aw]=tdiff(E,C,[b[0]-2,b[1]-2,b[2]+2,b[3]+2],sp);return {box:b.slice(0,4),rem:b[4],add:b[5],remw:rw,addw:aw,mov:[]};});
+  for(const r of out){r.remw=r.remw.filter(w=>{if(w[4].length<4)return true;for(const q of out){if(q===r)continue;const j=q.addw.findIndex(v=>v[4]===w[4]);if(j>=0){q.addw.splice(j,1);q.mov.push(w[4]);return false;}}return true;});}
+  const fin=out.filter(r=>r.remw.length||r.addw.length||r.mov.length||(!opt.textOnly&&r.rem+r.add>=opt.minPx));
+  fin.sort((a,b)=>Math.round(a.box[1]/60)-Math.round(b.box[1]/60)||a.box[0]-b.box[0]);
+  return fin;
+}
+const short=(t,n=16)=>t.length<=n?t:t.slice(0,n-1)+'…';
+function pack(prefix,lst,maxl=2,w=34){const out=[];let cur=prefix;for(let i=0;i<lst.length;i++){const x=lst[i];const s=cur===prefix?x:' / '+x;if(cur.length+s.length>w){out.push(cur);cur='  '+x;if(out.length>=maxl){out[out.length-1]+=` 他${lst.length-i}件`;return out;}}else cur+=s;}out.push(cur);return out;}
+// wrap a list of items into lines of at most w chars without dropping any text
+function packAll(prefix,lst,w=40){
+  const out=[];let cur=prefix;const ind='  ';
+  const push=t=>{while(t.length>w){out.push(t.slice(0,w));t=ind+t.slice(w);}return t;};
+  lst.forEach((x,i)=>{const s=(cur===prefix||cur===ind)?x:' / '+x;
+    if(cur.length+s.length>w&&cur.trim()&&cur!==prefix){out.push(cur);cur=push(ind+x);}
+    else cur=push(cur+s);});
+  if(cur.trim())out.push(cur);return out;
+}
+function summarize(r){
+  const items=[],used=new Set();
+  for(const w of r.remw){let best=null;r.addw.forEach((v,j)=>{if(used.has(j))return;const d=Math.hypot((w[0]+w[2])/2-(v[0]+v[2])/2,(w[1]+w[3])/2-(v[1]+v[3])/2);if(d<18&&(!best||d<best[0]))best=[d,j];});
+    if(best){used.add(best[1]);items.push(['chg',w[4],r.addw[best[1]][4]]);}else items.push(['del',w[4]]);}
+  r.addw.forEach((v,j)=>{if(!used.has(j))items.push(['add',v[4]]);});
+  let lines=[];
+  const chg=items.filter(i=>i[0]==='chg').map(i=>`${i[1]}→${i[2]}`),ad=items.filter(i=>i[0]==='add').map(i=>i[1]),de=items.filter(i=>i[0]==='del').map(i=>i[1]);
+  if(chg.length)lines.push(...packAll('変更: ',chg));if(ad.length)lines.push(...packAll('追記: ',ad));if(de.length)lines.push(...packAll('削除: ',de));
+  if(r.mov.length)lines.push(...packAll('移動: ',r.mov));
+  if(!lines.length){const t=r.rem+r.add;lines=[r.add>0.75*t?'図形・線の追加':r.rem>0.75*t?'図形・線の削除':'形状・線の変更'];}
+  else if(r.rem+r.add>400)lines.push('＋図形・線の変更');
+  return lines;
+}
+function counter(arr){const m=new Map();for(const t of arr)m.set(t,(m.get(t)||0)+1);return m;}
+function cdiff(a,b){const out=[];for(const [t,n] of a){const k=n-(b.get(t)||0);for(let i=0;i<k;i++)out.push(t);}return out;}
+
+/* ===== revision drawing alignment & judgement ===== */
+async function revAligned(pg,w,h,B){
+  const vp0=pg.getViewport({scale:1});
+  const {d,w:rw,h:rh}=await renderGray(pg,w/vp0.width);
+  const {b:Rb,red:Rred}=binFrom(d,rw,rh,200,true);
+  const F=4,lw=Math.ceil(w/F),lh=Math.ceil(h/F);
+  const Nl=new Uint8Array(lw*lh);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(B[y*w+x])Nl[(y/F|0)*lw+(x/F|0)]=1;
+  const Nd=dilate(Nl,lw,lh,1);
+  const pts=[];for(let y=0;y<rh;y+=2)for(let x=0;x<rw;x+=2)if(Rb[y*rw+x])pts.push(x,y);
+  let P=pts;if(pts.length>40000){P=[];const st=Math.ceil(pts.length/2/20000);for(let i=0;i<pts.length;i+=2*st)P.push(pts[i],pts[i+1]);}
+  const bbox=(get,W_,H_)=>{const xs=[],ys=[];for(let y=0;y<H_;y+=3)for(let x=0;x<W_;x+=3)if(get(x,y)){xs.push(x);ys.push(y);}xs.sort((a,b)=>a-b);ys.sort((a,b)=>a-b);const q=(a,f)=>a[Math.min(a.length-1,Math.floor(a.length*f))];return xs.length?[q(xs,0.003),q(ys,0.003),q(xs,0.997),q(ys,0.997)]:null;};
+  const bn=bbox((x,y)=>B[y*w+x],w,h),br=bbox((x,y)=>Rb[y*rw+x],rw,rh);
+  if(!bn||!br||P.length<200)return null;
+  const s0=((bn[2]-bn[0])/(br[2]-br[0])+(bn[3]-bn[1])/(br[3]-br[1]))/2;
+  const cxn=(bn[0]+bn[2])/2,cyn=(bn[1]+bn[3])/2,cxr=(br[0]+br[2])/2,cyr=(br[1]+br[3])/2;
+  const score=(s,th,tx,ty)=>{const c=Math.cos(th),si=Math.sin(th);let hit=0;for(let i=0;i<P.length;i+=2){const x=P[i]-cxr,y=P[i+1]-cyr;const X=(s*(c*x-si*y)+cxn+tx)/F|0,Y=(s*(si*x+c*y)+cyn+ty)/F|0;if(X<0||Y<0||X>=lw||Y>=lh)continue;if(Nd[Y*lw+X])hit++;}return hit/(P.length/2);};
+  let best=[score(s0,0,0,0),s0,0,0,0];
+  for(let s=s0*0.97;s<=s0*1.03+1e-9;s+=s0*0.005)for(let a=-0.8;a<=0.81;a+=0.4){const v=score(s,a*Math.PI/180,0,0);if(v>best[0])best=[v,s,a*Math.PI/180,0,0];}
+  for(const step of [8,3,1])for(let tx=-4;tx<=4;tx++)for(let ty=-4;ty<=4;ty++){const v=score(best[1],best[2],best[3]+tx*step,best[4]+ty*step);if(v>best[0])best=[v,best[1],best[2],best[3]+tx*step,best[4]+ty*step];}
+  for(const ds of [-0.003,-0.0015,0.0015,0.003])for(const da of [-0.1,0,0.1]){const v=score(best[1]*(1+ds),best[2]+da*Math.PI/180,best[3],best[4]);if(v>best[0])best=[v,best[1]*(1+ds),best[2]+da*Math.PI/180,best[3],best[4]];}
+  // fine search at full resolution
+  const Bf=dilate(B,w,h,1);
+  const scoreF=(s,th,tx,ty)=>{const c=Math.cos(th),si=Math.sin(th);let hit=0,n=0;for(let i=0;i<P.length;i+=2){const x=P[i]-cxr,y=P[i+1]-cyr;const X=Math.round(s*(c*x-si*y)+cxn+tx),Y=Math.round(s*(si*x+c*y)+cyn+ty);if(X<0||Y<0||X>=w||Y>=h)continue;n++;if(Bf[Y*w+X])hit++;}return hit/(P.length/2);};
+  let fb=[scoreF(best[1],best[2],best[3],best[4]),best[1],best[2],best[3],best[4]];
+  for(let it=0;it<2;it++){
+    const [,s1,a1,x1,y1]=fb;
+    for(let tx=-4;tx<=4;tx++)for(let ty=-4;ty<=4;ty++){const v=scoreF(s1,a1,x1+tx,y1+ty);if(v>fb[0])fb=[v,s1,a1,x1+tx,y1+ty];}
+    const [,s2,a2,x2,y2]=fb;
+    for(let ds=-0.002;ds<=0.0021;ds+=0.0005)for(let da=-0.06;da<=0.061;da+=0.02){const v=scoreF(s2*(1+ds),a2+da*Math.PI/180,x2,y2);if(v>fb[0])fb=[v,s2*(1+ds),a2+da*Math.PI/180,x2,y2];}
+  }
+  best=[best[0],fb[1],fb[2],fb[3],fb[4]];
+  const [q,s,th,tx,ty]=best;
+  const c=Math.cos(th),si=Math.sin(th);const Rw=new Uint8Array(w*h),Redw=new Uint8Array(w*h);
+  for(let Y=0;Y<h;Y++)for(let X=0;X<w;X++){const u=(X-cxn-tx)/s,v=(Y-cyn-ty)/s;const x=Math.round(c*u+si*v+cxr),y=Math.round(-si*u+c*v+cyr);if(x<0||y<0||x>=rw||y>=rh)continue;const k=y*rw+x;Rw[Y*w+X]=Rb[k];Redw[Y*w+X]=Rred[k];}
+  return {q,Rw,Rd:dilate(Rw,w,h,2),Rd1:dilate(Rw,w,h,1),Redw:dilate(Redw,w,h,10)};
+}
+function revJudge(rv,Bd,Ad,B,Aal,w,h,box){
+  const x0=Math.max(0,Math.floor(box[0]*SC)-3),y0=Math.max(0,Math.floor(box[1]*SC)-3),x1=Math.min(w,Math.ceil(box[2]*SC)+3),y1=Math.min(h,Math.ceil(box[3]*SC)+3);
+  let dn=0,dO=0,red=0;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*w+x;if(rv.Redw[i])red++;
+    const N_=B[i],O_=Aal[i];
+    // presence of ink in the scan is strong evidence; absence is weak (scans lose thin lines)
+    if(N_&&!Ad[i]){ if(rv.Rd[i])dO+=1; else dn+=0.25; }   // pixel added in new
+    if(O_&&!Bd[i]){ if(rv.Rd1[i])dn+=1; else dO+=0.25; }   // pixel removed in new
+  }
+  const area_=(x1-x0)*(y1-y0);const hasRed=red>area_*0.05;
+  revJudge.last=`dn=${dn.toFixed(1)} dO=${dO.toFixed(1)} red=${hasRed}`;
+  if(dn+dO<3){ // tiny change (e.g. one digit): compare the scan with old and new directly
+    let eN=0,eO=0;
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=y*w+x;
+      if(B[i]&&!rv.Rd[i])eN+=0.25; if(rv.Rw[i]&&!Bd[i])eN+=1;
+      if(Aal[i]&&!rv.Rd[i])eO+=0.25; if(rv.Rw[i]&&!Ad[i])eO+=1;}
+    revJudge.last+=` eN=${eN.toFixed(1)} eO=${eO.toFixed(1)}`;
+    if(eO>eN*1.25&&eO-eN>=2)return 1;
+    if(eN>eO*1.25&&eN-eO>=2)return 0;
+    return hasRed?1:-1;   // -1: scan too coarse to tell
+  }
+  // dn: evidence rev looks like OLD here; dO: evidence rev looks like NEW
+  if(dO>=1.5*dn&&dO>0)return 1;
+  if(hasRed&&dO>=dn*0.8&&dO>0)return 1;
+  if(dn>=1.5*dO)return 0;
+  return -1;
+}
+
+/* ===== drawing helpers ===== */
+const FONT='"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif';
+const mctx=document.createElement('canvas').getContext('2d');
+function measure(lines,fs){mctx.font=`${fs*4}px ${FONT}`;return [Math.max(...lines.map(t=>mctx.measureText(t).width/4))+5,lines.length*fs*1.25+3];}
+function labelPng(lines,fs){const k=4,[wpt,hpt]=measure(lines,fs);const cv=document.createElement('canvas');cv.width=Math.ceil(wpt*k);cv.height=Math.ceil(hpt*k);const c=cv.getContext('2d');
+  c.fillStyle='rgba(255,255,255,0.92)';c.fillRect(0,0,cv.width,cv.height);c.strokeStyle=RED_CSS;c.lineWidth=0.6*k;c.strokeRect(0.3*k,0.3*k,cv.width-0.6*k,cv.height-0.6*k);
+  c.fillStyle=RED_CSS;c.font=`${fs*k}px ${FONT}`;lines.forEach((t,i)=>c.fillText(t,2.5*k,(1.5+fs*(i+1)*1.25-fs*0.25)*k));const url=cv.toDataURL('image/png');cv.width=cv.height=0;return url;}
+function invT(t){const [a,b,c,d,e,f]=t,det=a*d-b*c;return [d/det,-b/det,-c/det,a/det,(c*f-d*e)/det,(b*e-a*f)/det];}
+function mk(vp){const inv=invT(vp.transform);return (x,y)=>{const X=x*SC,Y=y*SC;return [inv[0]*X+inv[2]*Y+inv[4],inv[1]*X+inv[3]*Y+inv[5]];};}
+function cloudPath(R,toU){const [x0,y0,x1,y1]=R,arc=Math.max(5,Math.min(9,((x1-x0)+(y1-y0))/20));const pts=[];
+  for(const [[ax,ay],[bx,by]] of [[[x0,y0],[x1,y0]],[[x1,y0],[x1,y1]],[[x1,y1],[x0,y1]],[[x0,y1],[x0,y0]]]){const L=Math.hypot(bx-ax,by-ay),n=Math.max(1,Math.round(L/arc));for(let i=0;i<n;i++)pts.push([ax+(bx-ax)*i/n,ay+(by-ay)*i/n]);}
+  let d='';for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];const dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy);if(!L)continue;const nx=dy/L,ny=-dx/L;
+    const P=toU(...p),C1=toU(p[0]+nx*L*0.55,p[1]+ny*L*0.55),C2=toU(q[0]+nx*L*0.55,q[1]+ny*L*0.55),Q=toU(...q);d+=`M ${P[0]} ${-P[1]} C ${C1[0]} ${-C1[1]} ${C2[0]} ${-C2[1]} ${Q[0]} ${-Q[1]} `;}
+  return d;}
+async function putLabel(pdf,page,toU,rot,R,lines,fs){const png=await pdf.embedPng(labelPng(lines,fs));const bl=toU(R[0],R[3]);page.drawImage(png,{x:bl[0],y:bl[1],width:R[2]-R[0],height:R[3]-R[1],rotate:degrees(rot)});}
+function drawCloud(page,toU,R,wd){page.drawSvgPath(cloudPath(R,toU),{x:0,y:0,borderColor:rgb(0.88,0,0),borderWidth:wd});}
+async function stamp(pdf,page,toU,rot,W,text){const [w,h]=measure([text],8);await putLabel(pdf,page,toU,rot,[W-w-30,3,W-30,3+h],[text],8);}
+function cloudRect(b){const R=[b[0]-5,b[1]-5,b[2]+5,b[3]+5];const cx=(R[0]+R[2])/2,cy=(R[1]+R[3])/2,hw=Math.max(7,(R[2]-R[0])/2),hh=Math.max(7,(R[3]-R[1])/2);return [cx-hw,cy-hh,cx+hw,cy+hh];}
+function ov(a,b){const x=Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0])),y=Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));return x*y;}
+function wrapText(text,maxChars){const out=[];for(const para of text.split(/\n/)){let s=para.trim();if(!s)continue;let first=true;while(s.length){const n=maxChars-(first?0:2);out.push((first?'':'  ')+s.slice(0,n));s=s.slice(n);first=false;}}return out;}
+function emptySpot(B,w,h,W,H,lw,lh,avoid){
+  if(!B)return [30,30,30+lw,30+lh];
+  const F=6,gw=Math.ceil(w/F),gh=Math.ceil(h/F);const I=new Float64Array((gw+1)*(gh+1));
+  for(let y=0;y<gh;y++){let row=0;for(let x=0;x<gw;x++){let c=0;for(let yy=y*F;yy<Math.min(h,y*F+F);yy++)for(let xx=x*F;xx<Math.min(w,x*F+F);xx++)c+=B[yy*w+xx];row+=c;I[(y+1)*(gw+1)+x+1]=I[y*(gw+1)+x+1]+row;}}
+  const cw=Math.ceil(lw*SC/F),ch=Math.ceil(lh*SC/F);let best=null;
+  const gx0=Math.ceil(24*SC/F),gy0=Math.ceil(24*SC/F),gx1=gw-cw-Math.ceil(24*SC/F),gy1=gh-ch-Math.ceil(80*SC/F);
+  for(let y=gy0;y<=gy1;y+=2)for(let x=gx0;x<=gx1;x+=2){const s=I[(y+ch)*(gw+1)+x+cw]-I[y*(gw+1)+x+cw]-I[(y+ch)*(gw+1)+x]+I[y*(gw+1)+x];
+    const R=[x*F/SC,y*F/SC,x*F/SC+lw,y*F/SC+lh];const pen=avoid.reduce((a,q)=>a+ov(R,q),0)*4;const v=s+pen;if(!best||v<best[0])best=[v,R];}
+  return best?best[1]:[30,30,30+lw,30+lh];
+}
+
+/* ===== STEP 2: compare & write ===== */
+async function doRun(){
+  if(!M)return;$('result').innerHTML='';
+  const t0=performance.now();
+  const set={proj:$('s_proj').value||M.proj,kind:$('s_kind').value,date:$('s_date').value,oldName:$('s_oldName').value||'旧図',oldDate:$('s_oldDate').value||M.oldDate,
+    revName:$('s_revName').value||'修正図',revDate:$('s_revDate').value,newName:$('s_newName').value||'新図',newDate:$('s_newDate').value||M.newDate,
+    fullTh:+$('s_fullTh').value,minPx:+$('s_sens').value,fullClouds:$('s_fullClouds').checked,appendix:$('s_appendix').checked};
+  set.revTag=`${set.revDate}${set.revName}`;IGN=new Set([set.oldName,set.newName,'見積図','契約図']);
+  const {O,R,N,o,r,n}=M;const total=n.length*3;let done=0;const prog=()=>$('prog').value=done/total;
+  for(let k=0;k<n.length;k++){
+    const p=n[k];status(`比較中… ${k+1}/${n.length}  ${p.no||''}`);p.regs=[];p.clouds=[];p.mode='new';p.known=0;p.unk=0;p.revState='';p.scaleChg='';p.kind='';p.check=false;
+    if(p.pair<0){done+=2;prog();continue;}
+    const q=o[p.pair];const pa=await O[q.fi].doc.getPage(q.i),pb=await N[p.fi].doc.getPage(p.i);
+    const A=await renderBin(pa),B=await renderBin(pb);pa.cleanup();pb.cleanup();
+    const w=Math.min(A.w,B.w),h=Math.min(A.h,B.h);const crop=X=>{if(X.w===w&&X.h===h)return X.b;const z=new Uint8Array(w*h);for(let y=0;y<h;y++)z.set(X.b.subarray(y*X.w,y*X.w+w),y*w);return z;};
+    const Bc=crop(B);const {rem,add,Aal,shiftsPt}=diffMasks(crop(A),Bc,w,h);
+    const raw=rawBoxes(rem,add,w,h,p.W,p.H);
+    const isCover=k===0&&!p.no;
+    p.regs=regions(raw,q.text,p.text,shiftsPt,p.W,p.H,{minPx:set.minPx,textOnly:isCover});
+    if(q.scale&&p.scale&&q.scale!==p.scale)p.scaleChg=`縮尺変更 ${q.scale}→${p.scale}`;
+    p.clouds=p.regs.map(x=>cloudRect(x.box));const cover=p.clouds.reduce((s,R_)=>s+area(R_),0)/(p.W*p.H);
+    p.Bimg=(p.note||"").trim()?{b:Bc,w,h}:null;
+    let rv=null;
+    if(p.rev>=0&&p.regs.length){const rq=r[p.rev];const pg=await R[rq.fi].doc.getPage(rq.i);rv=await revAligned(pg,w,h,Bc);pg.cleanup();
+      if(!rv||rv.q<0.6){p.revState='判定不可';log(`  修正図 位置合わせ ${rv?rv.q.toFixed(2):'失敗'} → 自動判定不可`);rv=null;}else{p.revState='判定';log(`  修正図 位置合わせ一致率 ${rv.q.toFixed(2)}`);}}
+    else if(p.rev>=0)p.revState='判定';
+    if(rv){const Bd=dilate(Bc,w,h,1),Ad=dilate(Aal,w,h,1);for(const x of p.regs){x.known=revJudge(rv,Bd,Ad,Bc,Aal,w,h,x.box);if(x.known===1)p.known++;if(x.known===-1)p.unk=(p.unk||0)+1;log(`   r ${x.box.map(v=>v.toFixed(0)).join(',')} ${revJudge.last} → ${['新規','既出','不明'][x.known<0?2:x.known]}`);}}
+    const fewText=p.text.length<60;
+    if(cover>set.fullTh&&!(set.fullClouds||rv)){
+      p.mode='full';const Et=counter(q.text.filter(x=>x[1]<p.H-72).map(x=>x[4])),Ct=counter(p.text.filter(x=>x[1]<p.H-72).map(x=>x[4]));
+      const ok=t=>!IGN.has(t)&&t.length>=2&&!/^[\d,.\-ー～~:/]+$/.test(t);
+      p.addt=[...new Set(cdiff(Ct,Et).filter(ok))];p.remt=[...new Set(cdiff(Et,Ct).filter(ok))];p.check=fewText&&!p.addt.length&&!p.remt.length;
+    } else p.mode=p.regs.length?'chg':(p.scaleChg?'chg':'same');
+    log(`${p.no||p.key}: ${p.mode}${p.check?'(要確認)':''} ${p.regs.length}箇所${p.known?' 既出'+p.known:''} cover=${cover.toFixed(2)} ${p.scaleChg}`);
+    done+=2;prog();await tick();
+  }
+  const rows=[],files=[];let firstPdf=null;
+  const order=[...Array(N.length).keys()].slice(1).concat([0]);
+  for(const fi of order){
+    status(`記入中… ${N[fi].file.name}`);const pdf=await PDFDocument.load(N[fi].buf,{ignoreEncryption:true});const pages=pdf.getPages();
+    for(const p of n.filter(x=>x.fi===fi)){
+      const pg=await N[fi].doc.getPage(p.i);const vp=pg.getViewport({scale:SC});const toU=mk(vp);
+      const page=pages[p.i-1],rot=(pg.rotate||0)%360,W=p.W,H=p.H;const note=(p.note||'').trim();
+      const base=[N[fi].file.name,`${VOL(fi)}-${p.i}`,p.no,p.name];
+      const noteLines=note?['【目視確認による要点】',...wrapText(note,46)]:[];
+      const tagOf=x=>p.revState==='判定'&&x.known!==undefined?(x.known===1?`【${set.revTag}で既出】`:x.known===0?`【${set.newName}で新規】`:`【${set.revTag}：判定困難】`):'';
+      if(p.mode==='new'){
+        const t=`【新規追加図面】${set.oldName}には無い図面です`;const [w,h]=measure([t],14);await putLabel(pdf,page,toU,rot,[40,30,40+w,30+h],[t],14);
+        if(noteLines.length){const B_=await renderBin(pg);const [w2,h2]=measure(noteLines,8);await putLabel(pdf,page,toU,rot,emptySpot(B_.b,B_.w,B_.h,W,H,w2,h2,[[40,30,40+w,30+h]]),noteLines,8);}
+        await stamp(pdf,page,toU,rot,W,`${set.oldName}比較：新規追加図面`);
+        p.kind='新規追加';rows.push([...base,'新規追加','',note||`新規追加図面（${set.oldName}に該当なし）`,'']);
+      } else if(p.mode==='full'){
+        let u=p.clouds.reduce((a,R_)=>[Math.min(a[0],R_[0]),Math.min(a[1],R_[1]),Math.max(a[2],R_[2]),Math.max(a[3],R_[3])]);u=[Math.max(u[0],12),Math.max(u[1],12),Math.min(u[2],W-12),Math.min(u[3],H-50)];
+        let body,kind;
+        if(note){kind=p.check?'表の変更':'全面改訂';body=[p.check?'【表の変更】目視確認による要点':'【全面改訂】旧図から図面全体が改訂されています',...(p.check?[]:['【目視確認による要点】']),...wrapText(note,60)];}
+        else if(p.check){kind='目視確認';body=['【要目視確認】文字が図形データの図面（表など）のため、変更内容を自動判定できません','→ 罫線・行位置などの差を多数検出。旧図と見比べて確認してください'];}
+        else{kind='全面改訂';body=['【全面改訂】旧図から図面全体が改訂されています（配置・内容とも変更多数）','→ 個別の雲マークは省略。主な文字の追加・削除は以下の通り（要・図面確認）'];
+          if(p.addt.length)body.push(...pack('追記: ',p.addt.map(t=>short(t,20)),4,60));if(p.remt.length)body.push(...pack('削除: ',p.remt.map(t=>short(t,20)),4,60));}
+        if(p.rev>=0)body.push(`※${set.revTag}あり・自動判定不可`);if(p.scaleChg)body.push('※'+p.scaleChg);
+        drawCloud(page,toU,u,1.4);const [w,h]=measure(body,8);await putLabel(pdf,page,toU,rot,[u[0]+12,u[1]+12,u[0]+12+w,u[1]+12+h],body,8);
+        await stamp(pdf,page,toU,rot,W,`${set.oldName}比較：${kind==='目視確認'?'要目視確認':kind==='表の変更'?'表の変更（要点注記）':'全面改訂'}${p.scaleChg?'・'+p.scaleChg:''}`);
+        p.kind=kind;rows.push([...base,kind,'',body.slice(1).join(' '),p.rev>=0?`${set.revTag}あり・自動判定不可`:'']);
+      } else if(p.mode==='chg'){
+        const placed=[];
+        for(let i=0;i<p.regs.length;i++){const x=p.regs[i],R_=p.clouds[i];const lines=summarize(x);lines[0]=`No.${i+1} `+lines[0];const tg=tagOf(x);if(tg)lines.push(tg);
+          const [w,h]=measure(lines,6.5);const cands=[[R_[0],R_[1]-h-2],[R_[0],R_[3]+2],[R_[2]+2,R_[1]],[R_[0]-w-2,R_[1]],[R_[2]-w,R_[1]-h-2],[R_[2]-w,R_[3]+2],[R_[2]+2,R_[3]-h],[R_[0]-w-2,R_[3]-h]];
+          let best=null;cands.forEach(([X,Y],j)=>{const L=[X,Y,X+w,Y+h];const out=(L[0]>=8&&L[1]>=16&&L[2]<=W-8&&L[3]<=H-8)?0:1e9;const sc=out+placed.reduce((s,q_)=>s+ov(L,q_),0)*10+p.clouds.reduce((s,q_)=>s+ov(L,q_),0)+j;if(!best||sc<best[0])best=[sc,L];});
+          let L=best[1];if(L[2]>W-8)L=[L[0]-(L[2]-W+8),L[1],W-8,L[3]];if(L[1]<16)L=[L[0],16,L[2],16+h];
+          placed.push(L);drawCloud(page,toU,R_,1.0);await putLabel(pdf,page,toU,rot,L,lines,6.5);
+          rows.push([...base,`No.${i+1}`,'',summarize(x).join(' '),tg.replace(/[【】]/g,'')]);}
+        if(noteLines.length){const [w2,h2]=measure(noteLines,8);await putLabel(pdf,page,toU,rot,emptySpot((p.Bimg||{}).b,(p.Bimg||{}).w,(p.Bimg||{}).h,W,H,w2,h2,p.clouds.concat(placed)),noteLines,8);rows.push([...base,'注記','',note,'']);}
+        if(!p.regs.length&&p.scaleChg)rows.push([...base,'縮尺変更','',p.scaleChg,'']);
+        const kn=p.revState==='判定'?`（うち${set.revTag}で既出 ${p.known}箇所）`:p.revState==='判定不可'?`（${set.revTag}あり・自動判定不可）`:'';
+        await stamp(pdf,page,toU,rot,W,`${set.oldName}比較：変更 ${p.regs.length}箇所${kn}${p.scaleChg?'・'+p.scaleChg:''}`);
+        p.kind='部分変更';
+      } else {
+        if(noteLines.length){const [w2,h2]=measure(noteLines,8);await putLabel(pdf,page,toU,rot,emptySpot((p.Bimg||{}).b,(p.Bimg||{}).w,(p.Bimg||{}).h,W,H,w2,h2,[]),noteLines,8);rows.push([...base,'注記','',note,'']);p.kind='表の変更';}
+        await stamp(pdf,page,toU,rot,W,`${set.oldName}比較：`+(note?'目視注記あり':'変更なし'));
+      }
+      pg.cleanup();p.Bimg=null;done++;prog();await tick();
+    }
+    if(fi===0)firstPdf=pdf;
+    else{const bytes=await pdf.save();files[fi]={name:N[fi].file.name.replace(/\.pdf$/i,'')+'_変更箇所記入.pdf',blob:new Blob([bytes],{type:'application/pdf'})};}
+    await tick();
+  }
+  rows.sort((a,b)=>{const fa=M.N.findIndex(x=>x.file.name===a[0]),fb=M.N.findIndex(x=>x.file.name===b[0]);if(fa!==fb)return fa-fb;const pa=+a[1].split('-')[1],pb=+b[1].split('-')[1];return pa-pb;});
+  for(const [k,q] of o.entries())if(!n.some(p=>p.pair===k))rows.push([O[q.fi].file.name,`${VOL(q.fi)}-${q.i}`,q.no,q.name,'旧図のみ','',`${set.newName}に該当なし`,'']);
+  status('要約ページを作成中…');await tick();
+  const sumPngs=buildSummary(set,rows);
+  {const pdf=firstPdf;for(let i=sumPngs.length-1;i>=0;i--){const pg=pdf.insertPage(0,[1190.55,841.89]);const im=await pdf.embedPng(sumPngs[i]);pg.drawImage(im,{x:0,y:0,width:1190.55,height:841.89});}
+    const bytes=await pdf.save();files[0]={name:N[0].file.name.replace(/\.pdf$/i,'')+'_変更箇所記入（要約付）.pdf',blob:new Blob([bytes],{type:'application/pdf'})};firstPdf=null;}
+  const sp=await PDFDocument.create();for(const u of sumPngs){const pg=sp.addPage([1190.55,841.89]);const im=await sp.embedPng(u);pg.drawImage(im,{x:0,y:0,width:1190.55,height:841.89});}
+  const sumFile={name:`変更箇所要約_${set.oldName}→${set.newName}.pdf`,blob:new Blob([await sp.save()],{type:'application/pdf'})};
+  showResult(files,sumFile,rows,set,(performance.now()-t0)/1000);
+  status('完了しました。下に出てくるボタンから、必要なファイルを選んでダウンロードしてください。');
+  $('result').scrollIntoView({behavior:'smooth',block:'start'});$('prog').value=1;
+}
+
+/* ===== summary pages (A3 landscape, red) ===== */
+function buildSummary(set,rows){
+  const {n,o,r}=M;const K=2.2,W=1190.55,H=841.89;const pngs=[];
+  let cv,c,y;
+  const T=(x,yy,s,fs=9,bold=false)=>{c.font=`${bold?'700 ':''}${fs*K}px ${FONT}`;c.fillText(s,x*K,yy*K);};
+  const tw=(s,fs,bold)=>{c.font=`${bold?'700 ':''}${fs*K}px ${FONT}`;return c.measureText(s).width/K;};
+  const wrap=(s,width,fs)=>{const out=[];let cur='';for(const ch of String(s)){if(tw(cur+ch,fs)>width){out.push(cur);cur=ch;}else cur+=ch;}if(cur)out.push(cur);return out.length?out:[''];};
+  const line=(x0,y0,x1,y1,w=0.5)=>{c.lineWidth=w*K;c.beginPath();c.moveTo(x0*K,y0*K);c.lineTo(x1*K,y1*K);c.stroke();};
+  const rect=(x,yy,w,h,lw=0.8)=>{c.lineWidth=lw*K;c.strokeRect(x*K,yy*K,w*K,h*K);};
+  const newPage=(title)=>{if(cv){pngs.push(cv.toDataURL('image/png'));cv.width=cv.height=0;}cv=document.createElement('canvas');cv.width=Math.round(W*K);cv.height=Math.round(H*K);c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.fillStyle=RED_CSS;c.strokeStyle=RED_CSS;
+    rect(24,24,W-48,H-48,1.2);T(40,58,title,17,true);T(40,78,`${set.proj||''}　${set.kind||''}`,10.5);const s=`作成：${set.date}（自動比較${n.some(p=>p.note.trim())?'＋目視注記':''}。最終確認は担当者）`;T(W-40-tw(s,8.5),58,s,8.5);line(40,88,W-40,88,0.8);y=108;};
+  const vols=(files,arr)=>files.map((f,i)=>`${VOL(i)} ${f.file.name}（${arr.filter(p=>p.fi===i).length}枚）`);
+  newPage(`変更箇所 要約（${set.oldName} → ${set.newName}）`);
+  const colL=40,colR=W/2+10,wL=W/2-60;
+  let yl=y;const H2=s=>{T(colL,yl,s,11,true);yl+=17;};
+  H2('■ 比較対象');
+  const objs=[[`${set.oldName}　${set.oldDate||''}　${M.O.length}冊${o.length}枚`,vols(M.O,o)]];
+  if(r.length)objs.push([`${set.revName}　${set.revDate||''}　${M.R.length}ファイル${r.length}枚`,vols(M.R,r)]);
+  objs.push([`${set.newName}　${set.newDate||''}　${M.N.length}冊${n.length}枚　…赤い雲マークと要点を記入`,vols(M.N,n)]);
+  objs.forEach(([hd,list],i)=>{T(colL+12,yl,hd,9.5,true);yl+=13;for(const s of list){for(const l of wrap(s,wL-30,8)){T(colL+24,yl,l,8);yl+=11;}}if(i<objs.length-1){T(colL+12,yl+1,'↓',9);yl+=14;}});
+  yl+=8;H2('■ 集計');
+  const chg=rows.filter(x=>/^No\./.test(x[4])).length,chgD=n.filter(p=>p.mode==='chg'&&p.regs.length).length,known=n.reduce((s,p)=>s+(p.known||0),0);
+  const cntK=kk=>n.filter(p=>p.kind===kk).length;
+  const stats=[['変更箇所',`${chg}`,`（${chgD}図面）`],[`うち${set.revTag||set.revName}で既出`,r.length?`${known}`:'―',r.length?`（他は${set.newName}で新規）`:'（修正図の入力なし）'],['全面改訂',`${cntK('全面改訂')}`,'図面'],['表の変更（目視注記）',`${cntK('表の変更')}`,'図面'],['新規追加',`${cntK('新規追加')}`,'図面'],['変更なし',`${n.filter(p=>p.mode==='same'&&!p.note.trim()).length}`,'図面']];
+  const bw=(wL-10)/3,bh=46;stats.forEach(([lab,v,u],i)=>{const x=colL+(i%3)*(bw+5),yy=yl+Math.floor(i/3)*(bh+6);rect(x,yy,bw,bh,0.7);T(x+8,yy+14,lab,8.5);T(x+8,yy+37,v,19,true);T(x+12+tw(v,19,true),yy+37,u,8.5);});
+  yl+=2*(bh+6)+14;
+  H2('■ 記入の見方');
+  const howto=['・変更箇所を赤い雲で囲み、近くに「No.」と要点を記入。',
+    '・要点：「変更: 旧→新」文字の書換え／「追記」新図で増えた文字／「削除」旧図から無くなった文字／「移動」同じ文字の位置替え／「図形・線の追加・削除・変更」文字以外の作図変更。',
+    r.length?`・【${set.revTag}で既出】は${set.revName}に既に示されていた変更、【${set.newName}で新規】は${set.newName}で初めて現れた変更（スキャン画像に基づく目安）。【判定困難】は寸法の1文字違いなどスキャンの解像度では見分けられない変更。`:'',
+    '・【全面改訂】配置ごと描き直された図面は全体を1つの雲で囲み、主な文字の追加・削除を注記（個別の雲は省略）。',
+    '・【目視確認による要点】担当者が図面を見比べて入力した注記。',
+    '・各ページ右上の印：「変更○箇所」「全面改訂」「新規追加図面」「変更なし」など、その図面の判定。'].filter(Boolean);
+  for(const s of howto)for(const l of wrap(s,wL-14,8.5)){T(colL+8,yl,l,8.5);yl+=12.5;}
+  let yr=y;const H3=s=>{T(colR,yr,s,11,true);yr+=17;};
+  const mainT=$('s_main').value.trim();
+  if(mainT){H3('■ 主な変更点');for(const s of mainT.split(/\n/))for(const l of wrap(s,wL,8.5)){if(yr>H-300)break;T(colR+8,yr,l,8.5);yr+=12.5;}yr+=8;}
+  H3('■ 確認していただきたい点');
+  const chk=[];
+  const vis=n.filter(p=>p.kind==='目視確認').map(p=>p.no||p.key);if(vis.length)chk.push(`文字が図形データのため自動判定できなかった図面：${vis.join('、')}（要目視確認）`);
+  const un=n.filter(p=>['要確認','名称','画像'].includes(p.how)).map(p=>`${p.no||p.name||`${VOL(p.fi)}-${p.i}`}（${{'名称':'図面名で照合','画像':'画像の類似度で照合','要確認':'照合できず'}[p.how]}）`);if(un.length)chk.push(`図面番号で照合できなかった図面：${un.join('、')}`);
+  const rf=n.filter(p=>p.revState==='判定不可').map(p=>p.no||p.key);if(rf.length)chk.push(`${set.revTag}はあるが位置合わせできず既出判定をしていない図面：${rf.join('、')}`);
+  const sc=n.filter(p=>p.scaleChg).map(p=>`${p.no}（${p.scaleChg.replace('縮尺変更 ','')}）`);if(sc.length)chk.push(`縮尺が変わった図面：${sc.join('、')}`);
+  const oOnly=o.filter((q,k)=>!n.some(p=>p.pair===k)).map(q=>q.no||`${VOL(q.fi)}-${q.i}`);if(oOnly.length)chk.push(`${set.newName}に対応がない${set.oldName}：${oOnly.join('、')}`);
+  if(r.length)chk.push(`既出／新規の判定は${set.revName}のスキャン画像との比較に基づく目安です。`);
+  chk.push('自動比較のため、線種・寸法の微小なずれによる過検出や細かい変更の見落としがあり得ます。最終判断は図面で確認してください。');
+  for(const s of $('s_check').value.split(/\n/).map(x=>x.trim()).filter(Boolean))chk.push(s);
+  chk.forEach((s,i)=>{const ls=wrap(`${i+1}. ${s}`,wL-8,8.5);ls.forEach((l,j)=>{if(yr>H-40)return;T(colR+8+(j?12:0),yr,l,8.5);yr+=12.5;});yr+=3;});
+  // list pages
+  const listRows=n.filter(p=>!(p.mode==='same'&&!p.note.trim()));
+  const cols=[['冊-頁',44],['図面番号',58],['図面名',170],['判定',72],['箇所数（既出）',74],['主な内容（抜粋）',W-80-44-58-170-72-74]];
+  const head=()=>{newPage('図面別一覧');let x=40;c.fillStyle='rgba(224,0,0,0.08)';c.fillRect(40*K,(y-12)*K,(W-80)*K,18*K);c.fillStyle=RED_CSS;for(const [t,wd] of cols){T(x+4,y,t,8.5,true);x+=wd;}line(40,y+6,W-40,y+6,0.8);y+=20;};
+  head();
+  for(const p of listRows){
+    const kind=p.kind||'';
+    const items=rows.filter(x=>x[0]===M.N[p.fi].file.name&&x[1]===`${VOL(p.fi)}-${p.i}`).map(x=>(/^No\./.test(x[4])?x[4]+' ':'')+x[6]+(x[7]&&/^No/.test(x[4])?`【${x[7]}】`:''));
+    const all=[];for(const s of items)for(const l of wrap(s,cols[5][1]-8,7.5))all.push(l);
+    const content=all.slice(0,3);if(all.length>3)content[2]=content[2].slice(0,Math.max(0,content[2].length-3))+' …他';
+    const cntS=p.mode==='chg'?`${p.regs.length}${p.revState==='判定'?`（${p.known}）`:''}`:'';
+    const nm=wrap(p.name||'',cols[2][1]-8,8).slice(0,2);const hgt=Math.max(content.length,nm.length,1)*10.5+6;
+    if(y+hgt>H-40)head();
+    let x=40;const cells=[`${VOL(p.fi)}-${p.i}`,p.no||'',null,kind,cntS,null];
+    cells.forEach((t,i)=>{if(i===2)nm.forEach((l,j)=>T(x+4,y+j*10.5,l,8));else if(i===5)content.forEach((l,j)=>T(x+4,y+j*10.5,l,7.5));else T(x+4,y,t,8,i===3&&kind!=='部分変更');x+=cols[i][1];});
+    y+=hgt;line(40,y-8,W-40,y-8,0.25);
+  }
+  const same=n.filter(p=>p.mode==='same'&&!p.note.trim()).map(p=>p.no||`${VOL(p.fi)}-${p.i}`);
+  if(same.length){if(y>H-90)head();y+=6;T(40,y,`■ 変更なしの図面（${same.length}枚）`,9.5,true);y+=14;for(const l of wrap(same.join('、'),W-100,8)){if(y>H-40)head();T(48,y,l,8);y+=11.5;}}
+  if(set.appendix){
+    const acols=[['新図 冊-頁',62],['新図 番号',64],['図面名',230],['照合',60],[`${set.oldName} 冊-頁`,74],[`${set.oldName} 番号`,74],[r.length?set.revName:'',W-80-62-64-230-60-74-74]];
+    const ahead=()=>{newPage(`付録：照合一覧（${set.newName} ↔ ${set.oldName}）`);let x=40;for(const [t,wd] of acols){T(x+4,y,t,8.5,true);x+=wd;}line(40,y+6,W-40,y+6,0.8);y+=19;};
+    ahead();
+    for(const p of n){if(y>H-36)ahead();const q=p.pair>=0?o[p.pair]:null;const rv=p.rev>=0?M.r[p.rev].key:'';
+      const cells=[`${VOL(p.fi)}-${p.i}`,p.no||'',(p.name||'').slice(0,30),p.how,q?`${VOL(q.fi)}-${q.i}`:'―',q?(q.no||''):'対応なし',rv];
+      let x=40;cells.forEach((t,i)=>{T(x+4,y,String(t),7.5);x+=acols[i][1];});y+=11;}
+  }
+  pngs.push(cv.toDataURL('image/png'));cv.width=cv.height=0;
+  return pngs;
+}
+function showResult(files,sumFile,rows,set,sec){
+  const {n}=M;const pts=rows.filter(x=>/^No\./.test(x[4])).length,known=n.reduce((s,p)=>s+(p.known||0),0);
+  const csv='﻿'+[['ファイル','冊-頁','図面番号','図面名','No.／判定','','変更内容',`${set.revName}判定`]].concat(rows).map(x=>x.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const csvUrl=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  const cntK=k=>n.filter(p=>p.kind===k).length;
+  $('result').innerHTML=`<div class="card"><h3>結果（${sec.toFixed(0)}秒）　<span style="font-weight:400;font-size:12px;color:var(--sub)">ボタンを押すとダウンロードされます</span></h3>
+   <div class="kpi"><div><b>${pts}</b>雲マーク箇所</div><div><b>${M.r.length?known:'―'}</b>うち${esc(set.revName)}で既出</div><div><b>${n.filter(p=>p.mode==='chg'&&p.regs.length).length}</b>変更あり図面</div><div><b>${cntK('全面改訂')}</b>全面改訂</div><div><b>${cntK('表の変更')}</b>表の変更（注記）</div><div><b>${cntK('目視確認')}</b>要目視確認</div><div><b>${cntK('新規追加')}</b>新規追加</div><div><b>${n.filter(p=>p.mode==='same'&&!p.note.trim()).length}</b>変更なし</div></div>
+   <div class="dl" style="margin-top:12px"><a class="sum" href="${URL.createObjectURL(sumFile.blob)}" download="${esc(sumFile.name)}">要約：${esc(sumFile.name)}</a>${files.map(f=>`<a href="${URL.createObjectURL(f.blob)}" download="${esc(f.name)}">${esc(f.name)}</a>`).join('')}<a class="csv" href="${csvUrl}" download="変更点一覧.csv">変更点一覧.csv</a></div></div>`;
+}
+</script>
+</body>
+</html>
