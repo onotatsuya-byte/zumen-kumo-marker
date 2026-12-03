@@ -204,12 +204,14 @@ function autoload(){try{const all=JSON.parse(localStorage.getItem('zkm_notes')||
 
 /* ===== PDF reading ===== */
 async function openAll(files){const out=[];for(const f of files){const buf=await f.arrayBuffer();const doc=await pdfjsLib.getDocument({data:buf.slice(0),cMapUrl:CMAP,cMapPacked:true,standardFontDataUrl:SFONT}).promise;out.push({file:f,buf,doc});}return out;}
+const RCV=document.createElement('canvas');const RCTX=RCV.getContext('2d',{willReadFrequently:true});
 async function renderGray(page,scale){
   const vp=page.getViewport({scale});const w=Math.floor(vp.width),h=Math.floor(vp.height);
-  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const ctx=cv.getContext('2d',{willReadFrequently:true});
-  ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);await page.render({canvasContext:ctx,viewport:vp}).promise;
-  const d=ctx.getImageData(0,0,w,h).data;cv.width=cv.height=0;return {d,w,h,vp};
+  if(RCV.width!==w||RCV.height!==h){RCV.width=w;RCV.height=h;}
+  RCTX.setTransform(1,0,0,1,0,0);RCTX.fillStyle='#fff';RCTX.fillRect(0,0,w,h);await page.render({canvasContext:RCTX,viewport:vp}).promise;
+  const d=RCTX.getImageData(0,0,w,h).data;return {d,w,h,vp};
 }
+async function freeDocs(){for(const set of [M.O,M.R,M.N])for(const f of set){try{await f.doc.cleanup();}catch(e){}}}
 function binFrom(d,w,h,thr=200,removeRed=false){
   const b=new Uint8Array(w*h),red=removeRed?new Uint8Array(w*h):null;
   for(let i=0,j=0;j<b.length;i+=4,j++){const r=d[i],g=d[i+1],bl=d[i+2];
@@ -217,7 +219,7 @@ function binFrom(d,w,h,thr=200,removeRed=false){
     const gr=(r*299+g*587+bl*114)/1000;b[j]=gr<thr?1:0;}
   return {b,red};
 }
-async function renderBin(page){const {d,w,h,vp}=await renderGray(page,SC);return {b:binFrom(d,w,h).b,w,h,vp};}
+async function renderBin(page,weak=false){const {d,w,h,vp}=await renderGray(page,SC);const r={b:binFrom(d,w,h).b,w,h,vp};if(weak)r.bw=binFrom(d,w,h,245).b;return r;}
 function okchar(ch){const o=ch.codePointAt(0);return (o>=0x20&&o<0x7f)||(o>=0xb0&&o<=0xff)||(o>=0x391&&o<=0x3c9)||(o>=0x2000&&o<=0x27bf)||(o>=0x2460&&o<=0x24ff)||(o>=0x3000&&o<=0x30ff)||(o>=0x3200&&o<=0x33ff)||(o>=0x4e00&&o<=0x9fff)||(o>=0xff00&&o<=0xffef)||o===0xd7;}
 async function pageText(page,vp){
   const tc=await page.getTextContent();const items=[];
@@ -387,8 +389,9 @@ function shiftCands(A,B,w,h){
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(A[i]){ca[x]++;ra[y]++;}if(B[i]){cb[x]++;rb[y]++;}}
   const xs=profilePeaks(ca,cb,260,3),ys=profilePeaks(ra,rb,260,3);const c=[];for(const dx of xs)for(const dy of ys)c.push([dx,dy]);return c;
 }
-function diffMasks(A,B,w,h){
-  const Ad=dilate(A,w,h,TOL),Bd=dilate(B,w,h,TOL);const cands=shiftCands(A,B,w,h);
+function diffMasks(A,B,w,h,Aw,Bw){
+  // A,B: dark ink; Aw,Bw: also light-gray ink. A dark line that is only lighter on the other side is not a change.
+  const Ad=dilate(Aw||A,w,h,TOL),Bd=dilate(Bw||B,w,h,TOL);const cands=shiftCands(A,B,w,h);
   const tw=Math.ceil(w/TILE),nt=tw*Math.ceil(h/TILE);const cnt=cands.map(()=>new Float64Array(nt));
   cands.forEach(([dx,dy],ci)=>{const C=cnt[ci];for(let y=0;y<h;y++){const sy=y-dy,ty=(y/TILE|0)*tw;for(let x=0;x<w;x++){const sx=x-dx;let a=0,ad=0;if(sy>=0&&sy<h&&sx>=0&&sx<w){const k=sy*w+sx;a=A[k];ad=Ad[k];}const i=y*w+x;if((a&&!Bd[i])||(B[i]&&!ad))C[ty+(x/TILE|0)]++;}}});
   const choice=new Int16Array(nt);for(let t=0;t<nt;t++){let bi=0,bv=cnt[0][t];for(let ci=1;ci<cands.length;ci++){if(cnt[ci][t]<bv*0.7){bv=cnt[ci][t];bi=ci;}}choice[t]=bi;}
@@ -410,6 +413,131 @@ function rawBoxes(rem,add,w,h,Wpt,Hpt){
     for(const p of cells){const x=p%gw,y=(p/gw)|0;const key=big?((((y-y0)/G)|0)+':'+(((x-x0)/G)|0)):'0';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(p);}
     for(const g of groups.values()){let a=1e9,b=1e9,c=-1,d=-1,r=0,ad=0;for(const p of g){const x=p%gw,y=(p/gw)|0;a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y);r+=cr[p];ad+=ca[p];}out.push([a*CS/SC,b*CS/SC,(c+1)*CS/SC,(d+1)*CS/SC,r,ad]);}}
   return out;
+}
+
+/* ===== global alignment: separate X/Y scale (ruling lines first) ===== */
+function rulingPositions(b,w,h,axis,minRun,x0=0,x1=w){
+  // axis 'h': horizontal lines → y positions (only within x0..x1) ; 'v': vertical lines → x positions
+  const N=axis==='h'?h:w, M=axis==='h'?(x1-x0):h, cnt=new Int32Array(N);
+  for(let i=0;i<N;i++){let run=0,tot=0;for(let j=0;j<M;j++){const v=axis==='h'?b[i*w+x0+j]:b[j*w+i];if(v){run++;}else{if(run>=minRun)tot+=run;run=0;}}if(run>=minRun)tot+=run;cnt[i]=tot;}
+  const pos=[];let i=0;
+  while(i<N){if(cnt[i]>0){let s=0,ws=0,j=i;while(j<N&&cnt[j]>0){s+=j*cnt[j];ws+=cnt[j];j++;}pos.push([s/ws,ws]);i=j;}else i++;}
+  return pos; // [center, length]
+}
+function fitAxis(pa,pb,range){
+  // find s,t with pb ≈ s*pa + t by voting, then least-squares on inliers
+  if(pa.length<5||pb.length<5)return null;
+  let best=null;
+  for(let s=0.97;s<=1.0301;s+=0.0005){const vote=new Map();
+    for(const [a] of pa)for(const [b] of pb){const t=Math.round(b-s*a);if(Math.abs(t)>range)continue;vote.set(t,(vote.get(t)||0)+1);}
+    for(const [t,c] of vote){const c2=c+(vote.get(t-1)||0)+(vote.get(t+1)||0);if(!best||c2>best[0])best=[c2,s,t];}}
+  if(!best)return null;
+  let [,s,t]=best;
+  for(let it=0;it<3;it++){const P=[];for(const [a] of pa){let bb=null,bd=2.5;for(const [b] of pb){const d=Math.abs(b-(s*a+t));if(d<bd){bd=d;bb=b;}}if(bb!==null)P.push([a,bb]);}
+    if(P.length<5)return null;const n=P.length,mx=P.reduce((q,p)=>q+p[0],0)/n,my=P.reduce((q,p)=>q+p[1],0)/n;let sxy=0,sxx=0;for(const [x,y] of P){sxy+=(x-mx)*(y-my);sxx+=(x-mx)*(x-mx);}
+    if(sxx<1)return null;s=sxy/sxx;t=my-s*mx;best=[P.length,s,t];}
+  const inl=best[0];
+  return inl>=Math.max(5,0.5*Math.min(pa.length,pb.length))?{s:best[1],t:best[2],n:inl}:null;
+}
+function profileFit(A,B,w,h,axis){
+  const N=axis==='x'?w:h,pa=new Float64Array(N),pb=new Float64Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,k=axis==='x'?x:y;if(A[i])pa[k]++;if(B[i])pb[k]++;}
+  const sm=p=>{const o=new Float64Array(N);for(let i=0;i<N;i++){let s=0,c=0;for(let d=-2;d<=2;d++){const j=i+d;if(j>=0&&j<N){s+=p[j];c++;}}o[i]=s/c;}return o;};
+  // use the derivative of the ink profile (edges of lines/blocks) and Pearson correlation over the overlap
+  const der=p=>{const o=new Float64Array(N);for(let i=1;i<N-1;i++)o[i]=p[i+1]-p[i-1];return o;};
+  const A_=der(sm(pa)),B_=der(sm(pb));
+  const corr=(s,t,step)=>{let n=0,sa=0,sb=0,saa=0,sbb=0,sab=0;for(let i=0;i<N;i+=step){const a=(i-t)/s,ai=Math.round(a);if(ai<1||ai>=N-1)continue;const x=A_[ai],y=B_[i];n++;sa+=x;sb+=y;saa+=x*x;sbb+=y*y;sab+=x*y;}
+    if(n<(N/step)*0.6)return -1;const cv=sab/n-(sa/n)*(sb/n),va=saa/n-(sa/n)**2,vb=sbb/n-(sb/n)**2;return va>0&&vb>0?cv/Math.sqrt(va*vb):-1;};
+  let best=null;
+  for(let s=0.97;s<=1.0301;s+=0.002)for(let t=-150;t<=150;t+=2){const r=corr(s,t,3);if(!best||r>best[0])best=[r,s,t];}
+  if(!best)return null;
+  const [,s0,t0]=best;
+  for(let s=s0-0.002;s<=s0+0.0021;s+=0.0002)for(let t=t0-3;t<=t0+3;t+=0.5){const r=corr(s,t,1);if(r>best[0])best=[r,s,t];}
+  return best[0]>0.3?{s:best[1],t:best[2],r:best[0]}:null;
+}
+// match ruling lines one by one (monotonic DP, offsets may drift where rows/columns change size)
+function matchLines(pa,pb,maxD=70,lam=0.06){
+  const cand=[];pa.forEach(([a],i)=>pb.forEach(([b],j)=>{if(Math.abs(b-a)<=maxD)cand.push([i,j,b-a]);}));
+  if(cand.length<4)return null;
+  cand.sort((x,y)=>x[0]-y[0]||x[1]-y[1]);
+  const sc=new Float64Array(cand.length),prev=new Int32Array(cand.length).fill(-1);
+  for(let k=0;k<cand.length;k++){sc[k]=1;const [i,j,d]=cand[k];
+    for(let q=0;q<k;q++){const [i2,j2,d2]=cand[q];if(i2>=i||j2>=j)continue;const v=sc[q]+1-lam*Math.abs(d-d2);if(v>sc[k]){sc[k]=v;prev[k]=q;}}}
+  let bk=0;for(let k=1;k<cand.length;k++)if(sc[k]>sc[bk])bk=k;
+  const chain=[];for(let k=bk;k>=0;k=prev[k])chain.unshift([pa[cand[k][0]][0],pb[cand[k][1]][0]]);
+  return chain.length>=5?chain:null;
+}
+function pwMap(chain,N){ // returns Float32Array: for each B coordinate → A coordinate
+  const m=new Float32Array(N);const c=chain;
+  const s0=c.length>1?(c[1][0]-c[0][0])/Math.max(1e-6,(c[1][1]-c[0][1])):1,s1=c.length>1?(c[c.length-1][0]-c[c.length-2][0])/Math.max(1e-6,(c[c.length-1][1]-c[c.length-2][1])):1;
+  let k=0;
+  for(let b=0;b<N;b++){
+    if(b<=c[0][1]){m[b]=c[0][0]+(b-c[0][1])*(isFinite(s0)?s0:1);continue;}
+    if(b>=c[c.length-1][1]){m[b]=c[c.length-1][0]+(b-c[c.length-1][1])*(isFinite(s1)?s1:1);continue;}
+    while(k<c.length-2&&c[k+1][1]<b)k++;
+    const [a0,b0]=c[k],[a1,b1]=c[k+1];m[b]=a0+(b-b0)*(a1-a0)/Math.max(1e-6,b1-b0);
+  }
+  return m;
+}
+function warpMaps(A,w,h,mx,my){const o=new Uint8Array(w*h);for(let y=0;y<h;y++){const yy=Math.round(my[y]);if(yy<0||yy>=h)continue;const r=yy*w,ro=y*w;for(let x=0;x<w;x++){const xx=Math.round(mx[x]);if(xx>=0&&xx<w)o[ro+x]=A[r+xx];}}return o;}
+function fwdFromChain(chain,v){ // A coord → B coord (for text)
+  const c=chain;if(v<=c[0][0])return c[0][1]+(v-c[0][0]);if(v>=c[c.length-1][0])return c[c.length-1][1]+(v-c[c.length-1][0]);
+  for(let k=0;k<c.length-1;k++)if(v<=c[k+1][0]){const [a0,b0]=c[k],[a1,b1]=c[k+1];return b0+(v-a0)*(b1-b0)/Math.max(1e-6,a1-a0);}return v;}
+function warpScale(A,w,h,sx,tx,sy,ty){
+  const o=new Uint8Array(w*h);const xm=new Int32Array(w);for(let x=0;x<w;x++)xm[x]=Math.round((x-tx)/sx);
+  for(let y=0;y<h;y++){const yy=Math.round((y-ty)/sy);if(yy<0||yy>=h)continue;const r=yy*w,ro=y*w;for(let x=0;x<w;x++){const xx=xm[x];if(xx>=0&&xx<w)o[ro+x]=A[r+xx];}}
+  return o;
+}
+function quickDiff(A,B,w,h){const Ad=dilate(A,w,h,1),Bd=dilate(B,w,h,1);let c=0;for(let i=0;i<A.length;i++){if(A[i]&&!Bd[i])c++;if(B[i]&&!Ad[i])c++;}return c;}
+function globalAlign(A,B,w,h){
+  const minRun=Math.round(Math.min(w,h)*0.12);
+  const d0=quickDiff(A,B,w,h);
+  // 1) ruling lines matched one by one (piecewise, X and Y separately)
+  const lav=rulingPositions(A,w,h,'v',minRun),lbv=rulingPositions(B,w,h,'v',minRun),lah=rulingPositions(A,w,h,'h',minRun),lbh=rulingPositions(B,w,h,'h',minRun);
+  const cx=matchLines(lav,lbv),cy=matchLines(lah,lbh);
+  let pw=null;
+  const ident=N=>{const m=new Float32Array(N);for(let i=0;i<N;i++)m[i]=i;return m;};
+  if(cx||cy){
+    const mx=cx?pwMap(cx,w):ident(w),my=cy?pwMap(cy,h):ident(h);
+    const W3=warpMaps(A,w,h,mx,my);const d3=quickDiff(W3,B,w,h);
+    if(d3<d0*0.9)pw={A:W3,d:d3,cx,cy,split:null,warp:X=>warpMaps(X,w,h,mx,my)};
+  }
+  // side-by-side tables: rows of the left and right table move independently → separate Y maps
+  {const mid=lbv.map(v=>v[0]).filter(x=>x>w*0.35&&x<w*0.65).sort((a,b)=>Math.abs(a-w/2)-Math.abs(b-w/2))[0];
+   if(mid!==undefined){const sp=Math.round(mid);
+     const cyL=matchLines(rulingPositions(A,w,h,'h',Math.round(sp*0.25),0,sp),rulingPositions(B,w,h,'h',Math.round(sp*0.25),0,sp));
+     const cyR=matchLines(rulingPositions(A,w,h,'h',Math.round((w-sp)*0.25),sp,w),rulingPositions(B,w,h,'h',Math.round((w-sp)*0.25),sp,w));
+     if(cyL||cyR){
+       const mx=cx?pwMap(cx,w):ident(w),myL=cyL?pwMap(cyL,h):ident(h),myR=cyR?pwMap(cyR,h):ident(h);
+       const wp=X=>{const o=new Uint8Array(w*h);for(let y=0;y<h;y++){for(let x=0;x<w;x++){const my=x<sp?myL:myR;const yy=Math.round(my[y]),xx=Math.round(mx[x]);if(yy>=0&&yy<h&&xx>=0&&xx<w)o[y*w+x]=X[yy*w+xx];}}return o;};
+       const o=wp(A);const d4=quickDiff(o,B,w,h);
+       if(d4<d0*0.9&&(!pw||d4<pw.d))pw={A:o,d:d4,cx,cy:null,cyL,cyR,split:sp,warp:wp};
+     }}}
+  const fx=fitAxis(rulingPositions(A,w,h,'v',minRun),rulingPositions(B,w,h,'v',minRun),200);
+  const fy=fitAxis(rulingPositions(A,w,h,'h',minRun),rulingPositions(B,w,h,'h',minRun),200);
+  let mode='罫線';
+  let X=fx,Y=fy;
+  if(!X||!Y){mode=(X||Y)?'罫線＋分布':'分布';if(!X)X=profileFit(A,B,w,h,'x');if(!Y)Y=profileFit(A,B,w,h,'y');}
+  let lin=null;
+  if(X&&Y&&!(Math.abs(X.s-1)<0.0003&&Math.abs(Y.s-1)<0.0003&&Math.abs(X.t)<0.6&&Math.abs(Y.t)<0.6)){
+    const W2=warpScale(A,w,h,X.s,X.t,Y.s,Y.t);const d1=quickDiff(W2,B,w,h);if(d1<d0*0.9)lin={A:W2,d:d1,warp:Z=>warpScale(Z,w,h,X.s,X.t,Y.s,Y.t)};}
+  if(pw&&(!lin||pw.d<=lin.d)){
+    const fx=v=>pw.cx?fwdFromChain(pw.cx,v):v;
+    let fy=v=>pw.cy?fwdFromChain(pw.cy,v):v, fyx=null;
+    if(pw.split!==null){fyx=(xA,v)=>{const c=(xA<pw.split)?pw.cyL:pw.cyR;return c?fwdFromChain(c,v):v;};}
+    const lab=pw.split!==null?`左右の表ごとに罫線で区間補正（縦線${pw.cx?pw.cx.length:0}本・左${pw.cyL?pw.cyL.length:0}本・右${pw.cyR?pw.cyR.length:0}本）`:`罫線${pw.cx?'縦'+pw.cx.length+'本':''}${pw.cy?'横'+pw.cy.length+'本':''}で区間補正`;
+    return {A:pw.A,warp:pw.warp,mode:lab,fx,fy,fyx,gain:1-pw.d/d0};
+  }
+  if(lin){return {A:lin.A,warp:lin.warp,mode:`${mode} 横${(X.s*100).toFixed(2)}% 縦${(Y.s*100).toFixed(2)}%`,fx:v=>v*X.s+X.t,fy:v=>v*Y.s+Y.t,gain:1-lin.d/d0};}
+  return null;
+}
+function residualCheck(Aal,B,w,h,Bw){
+  // share of ink that matches only when allowed to move 2-4px → leftover misalignment
+  const A1=dilate(Aal,w,h,1),A4=dilate(Aal,w,h,4),B1=dilate(Bw||B,w,h,1),B4=dilate(Bw||B,w,h,4);
+  let nb=0,b1=0,b4=0,na=0,a1=0,a4=0;
+  for(let i=0;i<B.length;i++){if(B[i]){nb++;if(A1[i])b1++;if(A4[i])b4++;}if(Aal[i]){na++;if(B1[i])a1++;if(B4[i])a4++;}}
+  const r1=(b1+a1)/Math.max(1,nb+na),r4=(b4+a4)/Math.max(1,nb+na);
+  return {r1,r4,bad:(r4-r1)>0.15&&r4>0.85};
 }
 
 /* ===== text diff / regions ===== */
@@ -590,12 +718,19 @@ async function doRun(){
     const p=n[k];status(`比較中… ${k+1}/${n.length}  ${p.no||''}`);p.regs=[];p.clouds=[];p.mode='new';p.known=0;p.unk=0;p.revState='';p.scaleChg='';p.kind='';p.check=false;
     if(p.pair<0){done+=2;prog();continue;}
     const q=o[p.pair];const pa=await O[q.fi].doc.getPage(q.i),pb=await N[p.fi].doc.getPage(p.i);
-    const A=await renderBin(pa),B=await renderBin(pb);pa.cleanup();pb.cleanup();
+    const A=await renderBin(pa,true),B=await renderBin(pb,true);pa.cleanup();pb.cleanup();
     const w=Math.min(A.w,B.w),h=Math.min(A.h,B.h);const crop=X=>{if(X.w===w&&X.h===h)return X.b;const z=new Uint8Array(w*h);for(let y=0;y<h;y++)z.set(X.b.subarray(y*X.w,y*X.w+w),y*w);return z;};
-    const Bc=crop(B);const {rem,add,Aal,shiftsPt}=diffMasks(crop(A),Bc,w,h);
+    const cropW=(X,arr)=>{if(X.w===w&&X.h===h)return arr;const z=new Uint8Array(w*h);for(let y=0;y<h;y++)z.set(arr.subarray(y*X.w,y*X.w+w),y*w);return z;};
+    const Bc=crop(B),Bwc=cropW(B,B.bw);let Ac=crop(A),Awc=cropW(A,A.bw);let qtext=q.text;p.align='';
+    const ga=globalAlign(Ac,Bc,w,h);
+    if(ga){Ac=ga.A;Awc=ga.warp(Awc);p.align=`${ga.mode}（差 ${(ga.gain*100).toFixed(0)}%減）`;
+      const X=v=>ga.fx(v*SC)/SC,Y=(xv,v)=>(ga.fyx?ga.fyx(xv*SC,v*SC):ga.fy(v*SC))/SC;
+      qtext=q.text.map(t=>[X(t[0]),Y(t[0],t[1]),X(t[2]),Y(t[0],t[3]),t[4]]);}
+    const {rem,add,Aal,shiftsPt}=diffMasks(Ac,Bc,w,h,Awc,Bwc);
+    const rc=residualCheck(Aal,Bc,w,h,Bwc);p.resid=rc;
     const raw=rawBoxes(rem,add,w,h,p.W,p.H);
     const isCover=k===0&&!p.no;
-    p.regs=regions(raw,q.text,p.text,shiftsPt,p.W,p.H,{minPx:set.minPx,textOnly:isCover});
+    p.regs=regions(raw,qtext,p.text,shiftsPt,p.W,p.H,{minPx:set.minPx,textOnly:isCover});
     if(q.scale&&p.scale&&q.scale!==p.scale)p.scaleChg=`縮尺変更 ${q.scale}→${p.scale}`;
     p.clouds=p.regs.map(x=>cloudRect(x.box));const cover=p.clouds.reduce((s,R_)=>s+area(R_),0)/(p.W*p.H);
     p.Bimg=(p.note||"").trim()?{b:Bc,w,h}:null;
@@ -605,12 +740,14 @@ async function doRun(){
     else if(p.rev>=0)p.revState='判定';
     if(rv){const Bd=dilate(Bc,w,h,1),Ad=dilate(Aal,w,h,1);for(const x of p.regs){x.known=revJudge(rv,Bd,Ad,Bc,Aal,w,h,x.box);if(x.known===1)p.known++;if(x.known===-1)p.unk=(p.unk||0)+1;log(`   r ${x.box.map(v=>v.toFixed(0)).join(',')} ${revJudge.last} → ${['新規','既出','不明'][x.known<0?2:x.known]}`);}}
     const fewText=p.text.length<60;
-    if(cover>set.fullTh&&!(set.fullClouds||rv)){
+    if(rc.bad&&p.regs.length){p.mode='misalign';}
+    else if(cover>set.fullTh&&!(set.fullClouds||rv)){
       p.mode='full';const Et=counter(q.text.filter(x=>x[1]<p.H-72).map(x=>x[4])),Ct=counter(p.text.filter(x=>x[1]<p.H-72).map(x=>x[4]));
       const ok=t=>!IGN.has(t)&&t.length>=2&&!/^[\d,.\-ー～~:/]+$/.test(t);
       p.addt=[...new Set(cdiff(Ct,Et).filter(ok))];p.remt=[...new Set(cdiff(Et,Ct).filter(ok))];p.check=fewText&&!p.addt.length&&!p.remt.length;
     } else p.mode=p.regs.length?'chg':(p.scaleChg?'chg':'same');
-    log(`${p.no||p.key}: ${p.mode}${p.check?'(要確認)':''} ${p.regs.length}箇所${p.known?' 既出'+p.known:''} cover=${cover.toFixed(2)} ${p.scaleChg}`);
+    log(`${p.no||p.key}: ${p.mode}${p.check?'(要確認)':''} ${p.regs.length}箇所${p.known?' 既出'+p.known:''} cover=${cover.toFixed(2)} 一致${(rc.r1*100).toFixed(0)}%/±4px${(rc.r4*100).toFixed(0)}% ${p.align} ${p.scaleChg}`);
+    if(k%8===7)await freeDocs();
     done+=2;prog();await tick();
   }
   const rows=[],files=[];let firstPdf=null;
@@ -628,6 +765,14 @@ async function doRun(){
         if(noteLines.length){const B_=await renderBin(pg);const [w2,h2]=measure(noteLines,8);await putLabel(pdf,page,toU,rot,emptySpot(B_.b,B_.w,B_.h,W,H,w2,h2,[[40,30,40+w,30+h]]),noteLines,8);}
         await stamp(pdf,page,toU,rot,W,`${set.oldName}比較：新規追加図面`);
         p.kind='新規追加';rows.push([...base,'新規追加','',note||`新規追加図面（${set.oldName}に該当なし）`,'']);
+      } else if(p.mode==='misalign'){
+        const body=['【位置合わせ不良・要確認】旧図と新図の線が全体に少しずつずれており、自動では変更箇所を特定できません',
+          `→ 雲マークは付けていません（重なり ${(p.resid.r1*100).toFixed(0)}%、±4pxずらすと ${(p.resid.r4*100).toFixed(0)}%）。旧図と見比べて確認してください`];
+        if(p.align)body.push(`※自動補正：${p.align}`);
+        if(noteLines.length)body.push(...noteLines);
+        const [w,h]=measure(body,8);await putLabel(pdf,page,toU,rot,[40,30,40+w,30+h],body,8);
+        await stamp(pdf,page,toU,rot,W,`${set.oldName}比較：位置合わせ不良・要確認`);
+        p.kind='位置合わせ不良';rows.push([...base,'位置合わせ不良','',body.slice(0,2).join(' ')+(note?' '+note:''),'']);
       } else if(p.mode==='full'){
         let u=p.clouds.reduce((a,R_)=>[Math.min(a[0],R_[0]),Math.min(a[1],R_[1]),Math.max(a[2],R_[2]),Math.max(a[3],R_[3])]);u=[Math.max(u[0],12),Math.max(u[1],12),Math.min(u[2],W-12),Math.min(u[3],H-50)];
         let body,kind;
@@ -658,6 +803,7 @@ async function doRun(){
       }
       pg.cleanup();p.Bimg=null;done++;prog();await tick();
     }
+    await freeDocs();
     if(fi===0)firstPdf=pdf;
     else{const bytes=await pdf.save();files[fi]={name:N[fi].file.name.replace(/\.pdf$/i,'')+'_変更箇所記入.pdf',blob:new Blob([bytes],{type:'application/pdf'})};}
     await tick();
@@ -714,6 +860,7 @@ function buildSummary(set,rows){
   if(mainT){H3('■ 主な変更点');for(const s of mainT.split(/\n/))for(const l of wrap(s,wL,8.5)){if(yr>H-300)break;T(colR+8,yr,l,8.5);yr+=12.5;}yr+=8;}
   H3('■ 確認していただきたい点');
   const chk=[];
+  const mis=n.filter(p=>p.kind==='位置合わせ不良').map(p=>p.no||p.key);if(mis.length)chk.push(`位置合わせ後もずれが残り、雲マークを付けていない図面：${mis.join('、')}（位置合わせ不良・要確認）`);
   const vis=n.filter(p=>p.kind==='目視確認').map(p=>p.no||p.key);if(vis.length)chk.push(`文字が図形データのため自動判定できなかった図面：${vis.join('、')}（要目視確認）`);
   const un=n.filter(p=>['要確認','名称','画像'].includes(p.how)).map(p=>`${p.no||p.name||`${VOL(p.fi)}-${p.i}`}（${{'名称':'図面名で照合','画像':'画像の類似度で照合','要確認':'照合できず'}[p.how]}）`);if(un.length)chk.push(`図面番号で照合できなかった図面：${un.join('、')}`);
   const rf=n.filter(p=>p.revState==='判定不可').map(p=>p.no||p.key);if(rf.length)chk.push(`${set.revTag}はあるが位置合わせできず既出判定をしていない図面：${rf.join('、')}`);
@@ -759,7 +906,7 @@ function showResult(files,sumFile,rows,set,sec){
   const csvUrl=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   const cntK=k=>n.filter(p=>p.kind===k).length;
   $('result').innerHTML=`<div class="card"><h3>結果（${sec.toFixed(0)}秒）　<span style="font-weight:400;font-size:12px;color:var(--sub)">ボタンを押すとダウンロードされます</span></h3>
-   <div class="kpi"><div><b>${pts}</b>雲マーク箇所</div><div><b>${M.r.length?known:'―'}</b>うち${esc(set.revName)}で既出</div><div><b>${n.filter(p=>p.mode==='chg'&&p.regs.length).length}</b>変更あり図面</div><div><b>${cntK('全面改訂')}</b>全面改訂</div><div><b>${cntK('表の変更')}</b>表の変更（注記）</div><div><b>${cntK('目視確認')}</b>要目視確認</div><div><b>${cntK('新規追加')}</b>新規追加</div><div><b>${n.filter(p=>p.mode==='same'&&!p.note.trim()).length}</b>変更なし</div></div>
+   <div class="kpi"><div><b>${pts}</b>雲マーク箇所</div><div><b>${M.r.length?known:'―'}</b>うち${esc(set.revName)}で既出</div><div><b>${n.filter(p=>p.mode==='chg'&&p.regs.length).length}</b>変更あり図面</div><div><b>${cntK('全面改訂')}</b>全面改訂</div><div><b>${cntK('表の変更')}</b>表の変更（注記）</div><div><b>${cntK('目視確認')}</b>要目視確認</div><div><b>${cntK('位置合わせ不良')}</b>位置合わせ不良</div><div><b>${cntK('新規追加')}</b>新規追加</div><div><b>${n.filter(p=>p.mode==='same'&&!p.note.trim()).length}</b>変更なし</div></div>
    <div class="dl" style="margin-top:12px"><a class="sum" href="${URL.createObjectURL(sumFile.blob)}" download="${esc(sumFile.name)}">要約：${esc(sumFile.name)}</a>${files.map(f=>`<a href="${URL.createObjectURL(f.blob)}" download="${esc(f.name)}">${esc(f.name)}</a>`).join('')}<a class="csv" href="${csvUrl}" download="変更点一覧.csv">変更点一覧.csv</a></div></div>`;
 }
 </script>
